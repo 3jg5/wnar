@@ -148,6 +148,7 @@ textarea,.ansrow input{padding:12px;border-radius:14px;border:2px solid var(--li
 
 </style>
 <link rel="stylesheet" href="study-workspace.css">
+<link rel="stylesheet" href="dashboard.css">
 </head>
 <body>
 <header><div class="wrap bar">
@@ -158,7 +159,7 @@ textarea,.ansrow input{padding:12px;border-radius:14px;border:2px solid var(--li
 
 <div id="menu"><div class="panel">
   <button class="x" id="close" aria-label="إغلاق">✕</button>
-  <a href="#home">الصفحة الرئيسية</a><a href="#grades">الصفوف</a><a href="#articles">مقالاتنا</a><a href="#discuss">مجموعة النقاش</a><a href="#my-files">ملفاتي</a><a href="#about-us">من نحن</a><a href="#contact">تواصل معنا</a>
+  <a href="#home">الصفحة الرئيسية</a><a href="#dashboard">لوحة الطالب</a><a href="#practice">مركز الاختبارات</a><a href="#grades">الصفوف</a><a href="#articles">مقالاتنا</a><a href="#discuss">مجموعة النقاش</a><a href="#my-files">ملفاتي</a><a href="#about-us">من نحن</a><a href="#contact">تواصل معنا</a>
 </div></div>
 
 <main class="wrap" id="app"></main>
@@ -180,6 +181,7 @@ textarea,.ansrow input{padding:12px;border-radius:14px;border:2px solid var(--li
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="study.js"></script>
+<script src="dashboard.js"></script>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -240,7 +242,9 @@ contact:()=>`<h1 class="page-t">تواصل معنا</h1><a class="big-link" href
 
 function route(){UNS.splice(0).forEach(f=>f());
  const h=location.hash.slice(1)||'home';let html;
- if(h==='grades')html=views.grades();
+ if(h==='dashboard')html='<section><p class="mute">جارٍ تحميل لوحة الطالب…</p></section>';
+ else if(h==='practice')html='<section><p class="mute">جارٍ تحميل مركز الاختبارات…</p></section>';
+ else if(h==='grades')html=views.grades();
  else if(h==='articles')html=views.articles();
  else if(h==='contact')html=views.contact();
  else if(h==='book')html=views.book();
@@ -253,7 +257,7 @@ function route(){UNS.splice(0).forEach(f=>f());
  else if(/^sub-(9|10|11|12)-[12]-\d+(-(ex|sm|bk|ot|c\d+))?$/.test(h)&&SUBJ[+h.split('-')[3]]){const p=h.split('-');html=views.subject(p[1],p[2],+p[3],p[4])}
  else if(/^s-(9|10|11|12)-[12]$/.test(h)){const p=h.split('-');html=views.subjects(p[1],p[2])}
  else html=views.home();
- const go=()=>{app.innerHTML=html;window.lenis?lenis.scrollTo(0,{immediate:true}):scrollTo(0,0);bind();fx();if(h==='discuss')discuss();if(h==='admin')admin();if(h==='my-files'&&window.WNARStudy)window.WNARStudy.mountMyFiles();if(/^study-[0-9a-f-]{36}$/i.test(h)&&window.WNARStudy)window.WNARStudy.mountStudy(h.slice(6))};
+ const go=()=>{app.innerHTML=html;window.lenis?lenis.scrollTo(0,{immediate:true}):scrollTo(0,0);bind();fx();if(h==='discuss')discuss();if(h==='admin')admin();if(h==='dashboard'&&window.WNARDashboard)window.WNARDashboard.mountDashboard();if(h==='practice'&&window.WNARDashboard)window.WNARDashboard.mountPractice();if(h==='my-files'&&window.WNARStudy)window.WNARStudy.mountMyFiles();if(/^study-[0-9a-f-]{36}$/i.test(h)&&window.WNARStudy)window.WNARStudy.mountStudy(h.slice(6))};
  if(window.gsap&&!reduce&&app.children.length){gsap.to(app,{opacity:0,y:14,duration:.22,ease:'power1.in',onComplete:()=>{go();gsap.fromTo(app,{opacity:0,y:20},{opacity:1,y:0,duration:.6,ease:'power3.out'})}})}else go();
 }
 function bind(){
@@ -522,13 +526,13 @@ window.toast=toast;
 $('#login').onclick=()=>{setMode(ME?'out':'in');dlg.showModal()};
 $('#t1').onclick=()=>setMode('in');$('#t2').onclick=()=>setMode('up');$('#dx').onclick=()=>dlg.close();
 async function loadMe(){const {data:{session}}=await sb.auth.getSession();
- if(!session){ME=null;ADMIN=false;paint();return}
+ if(!session){ME=null;ADMIN=false;paint();window.dispatchEvent(new Event('wnar:auth-changed'));return}
  const u=session.user;ADMIN=u.email===ADMIN_EMAIL;
  const {data}=await sb.from('profiles').select('username,display_name').eq('id',u.id).maybeSingle();
- const un=u.email.split('@')[0];ME={u:data?data.username:un,name:data?data.display_name:un,id:u.id};paint()}
+ const un=u.email.split('@')[0];ME={u:data?data.username:un,name:data?data.display_name:un,id:u.id};paint();window.dispatchEvent(new Event('wnar:auth-changed'))}
 $('#ok').onclick=async()=>{const m=$('#am');
  if(!sb){m.textContent='تعذّر تحميل مكتبة Supabase';return}
- if(mode=='out'){await sb.auth.signOut();ME=null;ADMIN=false;paint();dlg.close();toast('تم تسجيل الخروج');if(['#discuss','#admin'].includes(location.hash))route();return}
+ if(mode=='out'){await sb.auth.signOut();ME=null;ADMIN=false;paint();dlg.close();toast('تم تسجيل الخروج');if(['#discuss','#admin','#dashboard','#practice'].includes(location.hash))route();return}
  const u=$('#un').value.trim().toLowerCase(),p=$('#pw').value;
  if(!/^[a-z0-9_]{3,20}$/.test(u)){m.textContent='اسم المستخدم: 3-20 حرفاً إنجليزياً أو أرقاماً';return}
  if(p.length<6){m.textContent='كلمة المرور 6 أحرف على الأقل';return}
@@ -540,7 +544,7 @@ $('#ok').onclick=async()=>{const m=$('#am');
    const {error:e2}=await sb.from('profiles').insert({id:data.user.id,username:u,display_name:n});
    if(e2){m.textContent='تعذّر حفظ الملف الشخصي';return}}
   else{const {error}=await sb.auth.signInWithPassword({email:mail(u),password:p});if(error){m.textContent='اسم المستخدم أو كلمة المرور غير صحيحة';return}}
-  await loadMe();dlg.close();toast('أهلاً '+ME.name+' 👋');if(['#discuss','#admin'].includes(location.hash))route()
+  await loadMe();dlg.close();toast('أهلاً '+ME.name+' 👋');if(['#discuss','#admin','#dashboard','#practice'].includes(location.hash))route()
  }catch(e){m.textContent='تعذّر الاتصال بقاعدة البيانات'}};
 /* ===== الإحصائيات والإعدادات والملفات ===== */
 function updStat(){if(!window.gsap)return;document.querySelectorAll('[data-s]').forEach(el=>{if(!el.dataset.done)return;const o={v:+el.textContent.replace(/\D/g,'')};gsap.to(o,{v:STAT[el.dataset.s],duration:1.6,ease:'power2.out',onUpdate:()=>el.textContent=Math.round(o.v).toLocaleString('en-US')})})}
