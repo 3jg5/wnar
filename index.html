@@ -516,6 +516,8 @@ const mail=u=>u+'@wannar.app';
 const paint=()=>$('#login').textContent=ME?'أهلاً، '+ME.name:'تسجيل دخول';
 function setMode(m){mode=m;const o=m=='out';$('#un').hidden=$('#pw').hidden=o;$('#nm').hidden=m!='up';$('#t1').hidden=$('#t2').hidden=o;$('#t1').className=m=='in'?'btn':'btn ghost';$('#t2').className=m=='up'?'btn':'btn ghost';$('#ok').textContent=o?'تسجيل خروج':m=='up'?'إنشاء الحساب':'دخول';$('#at').textContent=o?'أهلاً '+ME.name:'حسابي';$('#am').textContent=''}
 const askLogin=()=>{setMode('in');dlg.showModal()};
+window.WNARAuth={get user(){return ME},get client(){return sb},login:askLogin};
+window.toast=toast;
 $('#login').onclick=()=>{setMode(ME?'out':'in');dlg.showModal()};
 $('#t1').onclick=()=>setMode('in');$('#t2').onclick=()=>setMode('up');$('#dx').onclick=()=>dlg.close();
 async function loadMe(){const {data:{session}}=await sb.auth.getSession();
