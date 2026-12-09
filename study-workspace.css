@@ -138,3 +138,11 @@
  .tool-options-toggle{min-width:25px;padding-inline:5px}
  .tool-swatches button{width:32px;height:32px}
 }
+
+
+/* Precision reader gestures: pen owns one pointer; navigation owns two */
+#study-reader{touch-action:none!important;overscroll-behavior:contain;overflow-anchor:none;}
+#study-page-stack{transform-origin:0 0;will-change:transform;}
+.study-ink-page{touch-action:none!important;user-select:none;-webkit-user-select:none;}
+.study-page-canvas-wrap{transform:translateZ(0);}
+@media(hover:hover) and (pointer:fine){#study-reader{scrollbar-gutter:stable;}}

@@ -1,7 +1,7 @@
 /* WNAR Study Workspace */
 (function(){
  const BUCKET='wnar-student-files',DB_NAME='wnar-study-v1',STORE='pending';
- let current=null,pdf=null,pdfBytes=null,pdfSourceUrl=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',highlightColor='#facc15',width=2.5,lineStyle='solid',highlightOpacity=.28,eraserMode='stroke',eraserSize=.018,touchPoints=new Map(),touchGesture=null,drawFrame=0,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pendingSaveData=new Map(),pageStack=null;
+ let current=null,pdf=null,pdfBytes=null,pdfSourceUrl=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',highlightColor='#facc15',width=2.5,lineStyle='solid',highlightOpacity=.28,eraserMode='stroke',eraserSize=.018,touchPoints=new Map(),touchGesture=null,zoomRenderTimer=null,drawFrame=0,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pendingSaveData=new Map(),pageStack=null;
  const q=(s,r=document)=>r.querySelector(s);
  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const logged=()=>{if(window.WNARAuth.user)return true;toast('سجّل الدخول أولاً لحفظ ملفاتك وملاحظاتك');window.WNARAuth.login();return false};
@@ -75,8 +75,8 @@
  '<div class="study-actions-group"><button class="tool-btn" id="study-undo" type="button">↶ تراجع</button><button class="tool-btn" id="study-redo" type="button">↷ إعادة</button><button class="tool-btn" id="study-clear" type="button">مسح الصفحة</button><button class="tool-btn export" id="study-export" type="button">تصدير PDF</button></div>',
  '</nav>',
  '<div class="study-layout"><aside class="study-pages" hidden aria-label="التنقل بين صفحات الملف"><div class="study-pages-head"><strong>الصفحات</strong><small id="study-page-count">—</small></div><div id="study-page-list"></div></aside>',
- '<main class="study-stage-wrap" id="study-reader" tabindex="0" aria-label="قارئ PDF بتمرير رأسي"><div class="study-page-stack" id="study-page-stack"></div>',
- '<p class="study-tip">اكتب بالقلم على الشاشة أو استخدم الماوس. مرّر بإصبعك للتنقل بين الصفحات.</p></main></div></div>'
+ '<main class="study-stage-wrap" id="study-reader" data-lenis-prevent tabindex="0" aria-label="قارئ PDF بتمرير رأسي"><div class="study-page-stack" id="study-page-stack"></div>',
+ '<p class="study-tip">اكتب بالقلم أو بالماوس. استخدم إصبعين للتحريك والتكبير، أو لوحة اللمس للتمرير.</p></main></div></div>'
  ].join('')}
  function filesShell(){return [
  '<section class="myfiles-head"><a class="btn ghost" href="#grades">العودة للمواد</a><h1 class="page-t">ملفاتي</h1><p class="mute">مكتبتك الدراسية الشخصية، محفوظة في حسابك.</p>',
@@ -96,9 +96,9 @@
    status('جارٍ الاتصال بالملف…');
    pdfSourceUrl=await loadPdfSource(current);
    status('جارٍ تحميل الصفحة الأولى…');
-   pdf=await window.pdfjsLib.getDocument({url:pdfSourceUrl,isEvalSupported:false,disableAutoFetch:true,disableStream:true,rangeChunkSize:65536}).promise;pageCount=pdf.numPages;
+   pdf=await window.pdfjsLib.getDocument({url:pdfSourceUrl,isEvalSupported:false,disableAutoFetch:false,disableStream:false,rangeChunkSize:262144}).promise;pageCount=pdf.numPages;
    q('#study-page-count').textContent=pageCount+' صفحة';
-   if(current.total_pages!==pageCount){current.total_pages=pageCount;await window.WNARAuth.client.from('study_files').update({total_pages:pageCount}).eq('id',id)}
+   if(current.total_pages!==pageCount){current.total_pages=pageCount;window.WNARAuth.client.from('study_files').update({total_pages:pageCount}).eq('id',id).then(({error})=>{if(error)console.warn('Could not update PDF page count:',error)})}
    pageNo=Math.max(1,Math.min(pageCount,current.current_page||1));
    buildPageStack();renderPageList();renderOutline().catch(error=>console.warn('PDF outline skipped:',error));bindNav();bindTouchGestures();setupPageObservers();await renderPage(pageNo);status('تم تحميل الملف','ok');
   }catch(e){console.error(e);status('تعذّر فتح PDF','error');const isDrive=current&&current.source_type==='drive';pageStack.innerHTML='<div class="study-error"><b>تعذّر فتح ملف PDF.</b><p>'+(isDrive?'تأكد أن إعداد المشاركة في Google Drive هو «أي شخص لديه الرابط – مشاهد»، وأن تنزيل الملف مسموح. قد يمنع Google الوصول إذا كان الملف خاصاً أو تجاوز حد التنزيل.':'تأكد أن الملف سليم ومن نوع PDF، ثم حاول رفعه مرة أخرى.')+'</p>'+(isDrive?'<a class="btn" target="_blank" rel="noopener" href="https://drive.google.com/file/d/'+encodeURIComponent(current.source_id)+'/view">فتح الملف في Google Drive</a>':'')+' <a class="btn ghost" href="#my-files">العودة إلى ملفاتي</a></div>'}
@@ -204,10 +204,24 @@
   section.scrollIntoView({behavior:'smooth',block:'start'});
   scheduleProgress();
  }
- async function rerenderLoadedPages(){
-  const loaded=Array.from(pageViews.values()).filter(s=>s.rendered).map(s=>s.number);
-  for(const n of loaded){const state=pageViews.get(n);state.rendered=false;await ensurePageRendered(n)}
+ async function rerenderLoadedPages(anchor){
+  const reader=q('#study-reader'),stack=q('#study-page-stack');
+  let restore=null;
+  if(anchor&&reader&&stack){
+   const rr=reader.getBoundingClientRect(),sr=stack.getBoundingClientRect();
+   const clientX=anchor.x,clientY=anchor.y;
+   const oldScale=zoom;
+   restore={clientX,clientY,readerTop:rr.top,readerLeft:rr.left,stackTop:reader.scrollTop+sr.top-rr.top,stackLeft:reader.scrollLeft+sr.left-rr.left,localY:(clientY-sr.top),localX:(clientX-sr.left),oldScale};
+  }
+  const loaded=Array.from(pageViews.values()).filter(s=>s.rendered);
+  loaded.forEach(s=>{s.rendered=false});
+  await Promise.all(loaded.map(s=>ensurePageRendered(s.number)));
   if(pageViews.has(pageNo))activatePage(pageNo);
+  if(restore&&reader&&stack){
+   const ratio=zoom/restore.oldScale;
+   reader.scrollTop=Math.max(0,restore.stackTop+restore.localY*ratio-(restore.clientY-restore.readerTop));
+   reader.scrollLeft=Math.max(0,restore.stackLeft+restore.localX*ratio-(restore.clientX-restore.readerLeft));
+  }
  }
  async function getAnnotations(page){const key=keyFor(current.id,page),local=await localGet(key);if(Array.isArray(local))return local;if(navigator.onLine){const r=await window.WNARAuth.client.from('study_annotations').select('data').eq('study_file_id',current.id).eq('page_number',page).maybeSingle();if(!r.error&&r.data)return Array.isArray(r.data.data)?r.data.data:[]}return []}
  function draw(){
@@ -280,27 +294,32 @@
   canvas.addEventListener('lostpointercapture',e=>{if(active&&active.pointerId===e.pointerId){const changed=active.type==='erase'?active.changed:true;active=null;syncActivePage();if(changed)scheduleSave()}});
  }
  function bindTouchGestures(){
-  const reader=q('#study-reader'),stack=q('#study-page-stack');if(!reader)return;
+  const reader=q('#study-reader'),stack=q('#study-page-stack');if(!reader||!stack)return;
   reader.style.touchAction='none';
   const coords=e=>({x:e.clientX,y:e.clientY});
+  const centerOf=pts=>({x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2});
   const begin=e=>{
    if(e.pointerType!=='touch'||(active&&active.pointerType!=='touch'))return;
    touchPoints.set(e.pointerId,coords(e));
    if(touchPoints.size===2){
     if(active){const changed=active.type==='erase'?active.changed:true;active=null;syncActivePage();if(changed)scheduleSave()}
-    const pts=Array.from(touchPoints.values()),center={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
-    touchGesture={distance:Math.max(1,distance(pts[0],pts[1])),zoom,center,scrollTop:reader.scrollTop,scale:1};
+    const pts=Array.from(touchPoints.values()).slice(0,2),center=centerOf(pts),rect=stack.getBoundingClientRect();
+    const local={x:center.x-rect.left,y:center.y-rect.top};
+    touchGesture={distance:Math.max(1,distance(pts[0],pts[1])),zoom,center,local,scale:zoom,scrollTop:reader.scrollTop,scrollLeft:reader.scrollLeft};
     e.preventDefault();
-   }else if(touchPoints.size>2){e.preventDefault()}
+   }else if(touchPoints.size>2)e.preventDefault();
   };
   const move=e=>{
    if(e.pointerType!=='touch'||!touchPoints.has(e.pointerId))return;
    touchPoints.set(e.pointerId,coords(e));
    if(touchPoints.size>=2&&touchGesture){
-    e.preventDefault();const pts=Array.from(touchPoints.values()).slice(0,2),center={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
+    e.preventDefault();
+    const pts=Array.from(touchPoints.values()).slice(0,2),center=centerOf(pts);
     const ratio=distance(pts[0],pts[1])/touchGesture.distance,next=Math.max(.5,Math.min(2.5,touchGesture.zoom*ratio));
-    touchGesture.scale=next;const deltaY=touchGesture.center.y-center.y;reader.scrollTop=touchGesture.scrollTop+deltaY;
-    stack.style.transformOrigin='50% 0';stack.style.transform='scale('+next/touchGesture.zoom+')';
+    touchGesture.scale=next;reader.scrollTop=touchGesture.scrollTop+(touchGesture.center.y-center.y);reader.scrollLeft=touchGesture.scrollLeft+(touchGesture.center.x-center.x);
+    const rect=stack.getBoundingClientRect(),originX=touchGesture.local.x,originY=touchGesture.local.y;
+    stack.style.transformOrigin=originX+'px '+originY+'px';
+    stack.style.transform='scale('+(next/touchGesture.zoom)+')';
     if(q('#study-zoom-label'))q('#study-zoom-label').textContent=Math.round(next*100)+'%';
    }
   };
@@ -308,10 +327,17 @@
    if(e.pointerType!=='touch')return;
    touchPoints.delete(e.pointerId);
    if(touchGesture&&touchPoints.size<2){
-    const next=touchGesture.scale;touchGesture=null;stack.style.transform='';setZoom(next);
+    const gesture=touchGesture;touchGesture=null;stack.style.transform='';stack.style.transformOrigin='';
+    setZoom(gesture.scale,gesture.center,true);
    }
   };
   reader.addEventListener('pointerdown',begin,true);reader.addEventListener('pointermove',move,true);reader.addEventListener('pointerup',finish,true);reader.addEventListener('pointercancel',finish,true);
+  reader.addEventListener('wheel',e=>{
+   if(!e.ctrlKey)return;
+   e.preventDefault();
+   const factor=Math.exp(-e.deltaY*.002),next=Math.max(.5,Math.min(2.5,zoom*factor));
+   setZoom(next,{x:e.clientX,y:e.clientY},false);
+  },{passive:false});
  }
  async function savePage(page,data,fileId=current&&current.id){
   if(!fileId||!window.WNARAuth.user)return;const key=keyFor(fileId,page);await localPut(key,data);
@@ -365,7 +391,7 @@
   updateViewControls();
  }
  function updateViewControls(){const label=q('#study-zoom-label');if(label)label.textContent=Math.round(zoom*100)+'%'}
- function setZoom(value){zoom=Math.max(.5,Math.min(2.5,Math.round(value*10)/10));updateViewControls();rerenderLoadedPages()}
+ function setZoom(value,anchor,immediate){const next=Math.max(.5,Math.min(2.5,Math.round(value*20)/20));if(Math.abs(next-zoom)<.005)return;zoom=next;updateViewControls();if(zoomRenderTimer)clearTimeout(zoomRenderTimer);if(immediate)rerenderLoadedPages(anchor);else zoomRenderTimer=setTimeout(()=>{zoomRenderTimer=null;rerenderLoadedPages(anchor)},90)}
  async function toggleFullscreen(){const el=q('#study-workspace');if(!el)return;try{if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen)await el.requestFullscreen();else el.classList.toggle('native-fullscreen')}catch(e){el.classList.toggle('native-fullscreen')}}
  function bindNav(){
   if(keyHandler)window.removeEventListener('keydown',keyHandler);
