@@ -71,10 +71,9 @@
  '<div class="study-tool-panel" id="pen-options" hidden><div class="tool-panel-title">إعدادات القلم</div><div class="tool-swatches"><button type="button" data-pen-color="#174f49" style="--swatch:#174f49" aria-label="أخضر داكن"></button><button type="button" data-pen-color="#111827" style="--swatch:#111827" aria-label="أسود"></button><button type="button" data-pen-color="#2563eb" style="--swatch:#2563eb" aria-label="أزرق"></button><button type="button" data-pen-color="#dc2626" style="--swatch:#dc2626" aria-label="أحمر"></button><button type="button" data-pen-color="#7c3aed" style="--swatch:#7c3aed" aria-label="بنفسجي"></button><button type="button" data-pen-color="#0f766e" style="--swatch:#0f766e" aria-label="فيروزي"></button></div><div class="tool-line-styles"><button type="button" data-line-style="solid" class="active">عادي <i class="line-preview solid"></i></button><button type="button" data-line-style="dotted">منقّط <i class="line-preview dotted"></i></button><button type="button" data-line-style="dashed">متقطّع <i class="line-preview dashed"></i></button></div></div>',
  '<div class="study-tool-panel" id="highlight-options" hidden><div class="tool-panel-title">ألوان التظليل</div><div class="tool-swatches"><button type="button" data-highlight-color="#facc15" style="--swatch:#facc15" aria-label="أصفر"></button><button type="button" data-highlight-color="#86efac" style="--swatch:#86efac" aria-label="أخضر"></button><button type="button" data-highlight-color="#93c5fd" style="--swatch:#93c5fd" aria-label="أزرق"></button><button type="button" data-highlight-color="#f9a8d4" style="--swatch:#f9a8d4" aria-label="وردي"></button><button type="button" data-highlight-color="#c4b5fd" style="--swatch:#c4b5fd" aria-label="بنفسجي"></button><button type="button" data-highlight-color="#fdba74" style="--swatch:#fdba74" aria-label="برتقالي"></button></div><label class="panel-range">شفافية التظليل <input id="study-highlight-opacity" type="range" min="10" max="55" step="5" value="28"></label></div>',
  '<div class="study-tool-panel" id="eraser-options" hidden><div class="tool-panel-title">طريقة الممحاة</div><div class="tool-line-styles"><button type="button" data-eraser-mode="stroke" class="active">مسح الكلمة أو الرسمة كاملة</button><button type="button" data-eraser-mode="pixel">مسح تدريجي</button></div><label class="panel-range">حجم الممحاة <input id="study-eraser-size" type="range" min="8" max="48" step="2" value="18"></label></div>',
- '</div>',
  '<div class="study-tool-settings"><label class="study-color"><input id="study-color" type="color" value="#174f49" aria-label="لون القلم"></label><label class="study-size">السماكة <input id="study-width" type="range" min="1" max="12" step=".5" value="2.5" aria-label="سماكة القلم"></label></div>',
  '<div class="study-actions-group"><button class="tool-btn" id="study-undo" type="button">↶ تراجع</button><button class="tool-btn" id="study-redo" type="button">↷ إعادة</button><button class="tool-btn" id="study-clear" type="button">مسح الصفحة</button><button class="tool-btn export" id="study-export" type="button">تصدير PDF</button></div>',
- '<div class="study-view-controls"><button class="tool-btn" id="study-zoom-out" type="button" aria-label="تصغير">−</button><span id="study-zoom-label">100%</span><button class="tool-btn" id="study-zoom-in" type="button" aria-label="تكبير">+</button><button class="tool-btn active" id="study-fit-width" type="button">ملاءمة العرض</button><button class="tool-btn" id="study-fit-page" type="button">ملاءمة الصفحة</button></div></nav>',
+ '</nav>',
  '<div class="study-layout"><aside class="study-pages" hidden aria-label="التنقل بين صفحات الملف"><div class="study-pages-head"><strong>الصفحات</strong><small id="study-page-count">—</small></div><div id="study-page-list"></div></aside>',
  '<main class="study-stage-wrap" id="study-reader" tabindex="0" aria-label="قارئ PDF بتمرير رأسي"><div class="study-page-stack" id="study-page-stack"></div>',
  '<p class="study-tip">اكتب بالقلم على الشاشة أو استخدم الماوس. مرّر بإصبعك للتنقل بين الصفحات.</p></main></div></div>'
@@ -270,7 +269,7 @@
    syncActivePage();if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=0;draw()});
   });
   const end=e=>{
-   if(active&&active.pointerId===e.pointerId){const changed=active.type==='erase'?active.changed:true;active=null;syncActivePage();if(changed)scheduleSave()}
+   if(active&&active.pointerId===e.pointerId){const changed=active.type==='erase'?active.changed:true;active=null;syncActivePage();if(drawFrame){cancelAnimationFrame(drawFrame);drawFrame=0;draw()}if(changed)scheduleSave()}
    if(e&&canvas.hasPointerCapture&&canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
   };
   canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
@@ -298,7 +297,7 @@
     const ratio=distance(pts[0],pts[1])/touchGesture.distance,next=Math.max(.5,Math.min(2.5,touchGesture.zoom*ratio));
     touchGesture.scale=next;const deltaY=touchGesture.center.y-center.y;reader.scrollTop=touchGesture.scrollTop+deltaY;
     stack.style.transformOrigin='50% 0';stack.style.transform='scale('+next/touchGesture.zoom+')';
-    q('#study-zoom-label').textContent=Math.round(next*100)+'%';
+    if(q('#study-zoom-label'))q('#study-zoom-label').textContent=Math.round(next*100)+'%';
    }
   };
   const finish=e=>{
@@ -354,16 +353,14 @@
   q('#study-undo').onclick=()=>{if(!history.length)return;redo.push(JSON.stringify(strokes));strokes=JSON.parse(history.pop());syncActivePage();selectedIndex=-1;draw();scheduleSave()};
   q('#study-redo').onclick=()=>{if(!redo.length)return;history.push(JSON.stringify(strokes));strokes=JSON.parse(redo.pop());syncActivePage();selectedIndex=-1;draw();scheduleSave()};
   q('#study-clear').onclick=()=>{if(!confirm('مسح جميع التعديلات على هذه الصفحة؟'))return;snapshot();strokes=[];syncActivePage();selectedIndex=-1;draw();scheduleSave()};
-  q('#study-export').onclick=exportPDF;q('#study-zoom-in').onclick=()=>setZoom(zoom+.1);q('#study-zoom-out').onclick=()=>setZoom(zoom-.1);
-  q('#study-fit-width').onclick=()=>{fitMode='width';zoom=1;updateViewControls();rerenderLoadedPages()};
-  q('#study-fit-page').onclick=()=>{fitMode='page';zoom=1;updateViewControls();rerenderLoadedPages()};
+  q('#study-export').onclick=exportPDF;
   q('#study-night').onclick=()=>{nightMode=!nightMode;q('#study-workspace').classList.toggle('is-night',nightMode);q('#study-night').classList.toggle('active',nightMode)};
   q('#study-outline-toggle').onclick=()=>{const host=q('#study-outline');host.hidden=!host.hidden;q('#study-outline-toggle').classList.toggle('active',!host.hidden)};
   q('#study-fullscreen').onclick=toggleFullscreen;
   document.addEventListener('fullscreenchange',()=>{const el=q('#study-workspace');if(!el)return;el.classList.toggle('native-fullscreen',document.fullscreenElement===el);rerenderLoadedPages()});
   updateViewControls();
  }
- function updateViewControls(){const label=q('#study-zoom-label');if(label)label.textContent=Math.round(zoom*100)+'%';q('#study-fit-width')?.classList.toggle('active',fitMode==='width');q('#study-fit-page')?.classList.toggle('active',fitMode==='page')}
+ function updateViewControls(){const label=q('#study-zoom-label');if(label)label.textContent=Math.round(zoom*100)+'%'}
  function setZoom(value){zoom=Math.max(.5,Math.min(2.5,Math.round(value*10)/10));updateViewControls();rerenderLoadedPages()}
  async function toggleFullscreen(){const el=q('#study-workspace');if(!el)return;try{if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen)await el.requestFullscreen();else el.classList.toggle('native-fullscreen')}catch(e){el.classList.toggle('native-fullscreen')}}
  function bindNav(){
