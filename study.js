@@ -162,7 +162,7 @@
  function setupPageObservers(){
   if(renderObserver)renderObserver.disconnect();if(activeObserver)activeObserver.disconnect();
   const reader=q('#study-reader');
-  renderObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){const n=+entry.target.dataset.page;ensurePageRendered(n).catch(e=>{console.error('PDF page render failed',n,e);status('تعذّر عرض الصفحة '+n+' — حاول فتحها مرة أخرى','error')})}}),{root:reader,rootMargin:'1200px 0px',threshold:0});
+  renderObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){const n=+entry.target.dataset.page;ensurePageRendered(n).catch(e=>{console.error('PDF page render failed',n,e);status('تعذّر عرض الصفحة '+n+' — حاول فتحها مرة أخرى','error')})}}),{root:reader,rootMargin:'500px 0px',threshold:0});
   activeObserver=new IntersectionObserver(entries=>{
    const visible=entries.filter(x=>x.isIntersecting).sort((x,y)=>y.intersectionRatio-x.intersectionRatio);
    if(visible.length){const n=+visible[0].target.dataset.page;if(n!==pageNo)activatePage(n);trimRenderedPages(n)}
