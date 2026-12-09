@@ -14,6 +14,34 @@
  function keyFor(id,page){return 'ann:'+id+':'+page}
  async function fileUrl(row){if(row.source_type==='upload'){const r=await window.WNARAuth.client.storage.from(BUCKET).createSignedUrl(row.storage_path,3600);if(r.error)throw r.error;return r.data.signedUrl}return '/api/drive-pdf?id='+encodeURIComponent(row.source_id)}
  async function upsertFile(meta){if(!logged())return null;const payload={user_id:window.WNARAuth.user.id,source_type:meta.source_type,source_id:String(meta.source_id),title:meta.title,subject:meta.subject||null,grade:meta.grade||null,term:meta.term||null,storage_path:meta.storage_path||null,last_opened_at:new Date().toISOString()};const r=await window.WNARAuth.client.from('study_files').upsert(payload,{onConflict:'user_id,source_type,source_id'}).select('*').single();if(r.error){console.error(r.error);toast('تعذّر حفظ سجل الملف. طبّق ترحيل قاعدة البيانات أولاً.');return null}return r.data}
+ function uploadPdfWithProgress(file,path,onProgress){
+  return new Promise(async(resolve,reject)=>{
+   try{
+    const client=window.WNARAuth.client;
+    const sessionResult=await client.auth.getSession();
+    const session=sessionResult.data&&sessionResult.data.session;
+    if(sessionResult.error)throw sessionResult.error;
+    if(!session||!session.access_token)throw new Error('انتهت جلسة الدخول. سجّل الدخول ثم حاول مجدداً.');
+    const encodedPath=path.split('/').map(encodeURIComponent).join('/');
+    const url=client.supabaseUrl.replace(/\/$/,'')+'/storage/v1/object/'+BUCKET+'/'+encodedPath;
+    const xhr=new XMLHttpRequest();xhr.open('POST',url,true);
+    xhr.setRequestHeader('apikey',client.supabaseKey);
+    xhr.setRequestHeader('Authorization','Bearer '+session.access_token);
+    xhr.setRequestHeader('Content-Type','application/pdf');
+    xhr.setRequestHeader('x-upsert','false');
+    xhr.setRequestHeader('cache-control','3600');
+    xhr.upload.onprogress=e=>{if(e.lengthComputable&&onProgress)onProgress(Math.min(99,Math.round(e.loaded/e.total*100)))};
+    xhr.onload=()=>{
+     let body={};try{body=JSON.parse(xhr.responseText||'{}')}catch{}
+     if(xhr.status>=200&&xhr.status<300){if(onProgress)onProgress(100);resolve(body);return}
+     const error=new Error(body.message||body.error||body.error_description||('HTTP '+xhr.status));error.status=xhr.status;reject(error)
+    };
+    xhr.onerror=()=>reject(new Error('تعذّر الاتصال بخدمة التخزين. تحقق من اتصال الإنترنت وحاول مجدداً.'));
+    xhr.onabort=()=>reject(new Error('تم إلغاء رفع الملف.'));
+    xhr.send(file);
+   }catch(error){reject(error)}
+  })
+ }
  async function openFromButton(b){if(!logged())return;const row=await upsertFile({source_type:'drive',source_id:b.dataset.id,title:b.dataset.nm||'ملف دراسي',subject:b.dataset.subject,grade:b.dataset.grade,term:b.dataset.term});if(row){current=row;location.hash='study-'+row.id}}
  function studyShell(){return [
  '<div class="study-shell" id="study-workspace">',
@@ -32,7 +60,7 @@
  ].join('')}
  function filesShell(){return [
  '<section class="myfiles-head"><a class="btn ghost" href="#grades">العودة للمواد</a><h1 class="page-t">ملفاتي</h1><p class="mute">مكتبتك الدراسية الشخصية، محفوظة في حسابك.</p>',
- '<div class="myfiles-actions"><input id="myfiles-search" class="ai" placeholder="ابحث عن ملف…"><label class="btn" for="myfiles-upload">＋ رفع PDF</label><input id="myfiles-upload" type="file" accept="application/pdf,.pdf" hidden></div><div class="myfiles-stats" id="myfiles-stats"></div>',
+ '<div class="myfiles-actions"><input id="myfiles-search" class="ai" placeholder="ابحث عن ملف…"><label class="btn" for="myfiles-upload">＋ رفع PDF</label><input id="myfiles-upload" type="file" accept="application/pdf,.pdf" hidden></div><div class="upload-progress" id="myfiles-upload-progress" hidden role="status" aria-live="polite"><div class="upload-progress-head"><span id="myfiles-upload-label">جارٍ تجهيز الملف…</span><b id="myfiles-upload-percent">0%</b></div><div class="upload-progress-track"><i id="myfiles-upload-bar"></i></div></div><div class="myfiles-stats" id="myfiles-stats"></div>',
  '<div class="chips myfiles-tabs" id="myfiles-tabs"><button class="chip on" data-filter="recent">الأخيرة</button><button class="chip" data-filter="in_progress">قيد المراجعة</button><button class="chip" data-filter="completed">تمت مراجعتها</button><button class="chip" data-filter="favorite">المفضلة</button><button class="chip" data-filter="uploads">ملفاتي المرفوعة</button></div>',
  '<div class="myfiles-folder"><input id="myfiles-folder-name" class="ai" placeholder="اسم مجلد جديد"><button class="btn" id="myfiles-create-folder">إنشاء مجلد</button><select id="myfiles-folder-filter" class="ai"><option value="">كل المجلدات</option></select></div><div id="myfiles-list" class="myfiles-grid"><p class="mute">جارٍ تحميل ملفاتك…</p></div></section>'
  ].join('')}
@@ -227,7 +255,32 @@
   q('#myfiles-tabs').querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;q('#myfiles-tabs').querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));render()});
   q('#myfiles-search').oninput=render;fs.onchange=render;
   q('#myfiles-create-folder').onclick=async()=>{const name=q('#myfiles-folder-name').value.trim();if(!name)return;const r=await window.WNARAuth.client.from('study_folders').insert({user_id:window.WNARAuth.user.id,name});if(r.error){toast('تعذّر إنشاء المجلد');return}q('#myfiles-folder-name').value='';load()};
-  q('#myfiles-upload').onchange=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;if(file.type!=='application/pdf'){toast('اختر ملف PDF');return}if(file.size>50*1024*1024){toast('الحد الأقصى 50 ميجابايت');return}toast('جارٍ رفع الملف…');const id=crypto.randomUUID(),path=window.WNARAuth.user.id+'/'+id+'.pdf',u=await window.WNARAuth.client.storage.from(BUCKET).upload(path,file,{contentType:'application/pdf'});if(u.error){console.error(u.error);toast('تعذّر الرفع. طبّق ترحيل قاعدة البيانات وسياسات التخزين.');return}const row=await upsertFile({source_type:'upload',source_id:id,title:file.name.replace(/\.pdf$/i,''),storage_path:path});if(!row){await window.WNARAuth.client.storage.from(BUCKET).remove([path]);return}e.target.value='';await load();toast('تم رفع الملف إلى مكتبتك')};
+   q('#myfiles-upload').onchange=async e=>{
+    const input=e.target,file=input.files&&input.files[0];if(!file)return;
+    const progress=q('#myfiles-upload-progress'),bar=q('#myfiles-upload-bar'),label=q('#myfiles-upload-label'),percent=q('#myfiles-upload-percent');
+    const showProgress=(value,message)=>{progress.hidden=false;bar.style.width=value+'%';percent.textContent=value+'%';if(message)label.textContent=message};
+    try{
+     const isPdfName=/\.pdf$/i.test(file.name),isPdfType=file.type==='application/pdf';
+     if(!isPdfName&&!isPdfType)throw new Error('الملف المحدد ليس بصيغة PDF.');
+     if(file.size<8)throw new Error('ملف PDF فارغ أو غير صالح.');
+     if(file.size>50*1024*1024)throw new Error('حجم الملف أكبر من الحد المسموح (50 ميجابايت).');
+     const head=new TextDecoder().decode(await file.slice(0,1024).arrayBuffer());
+     if(!head.includes('%PDF-'))throw new Error('امتداد الملف PDF لكن محتواه لا يبدو ملف PDF صالحاً.');
+     if(!logged())return;
+     const id=crypto.randomUUID(),path=window.WNARAuth.user.id+'/'+id+'.pdf';
+     showProgress(0,'جارٍ رفع '+file.name);
+     await uploadPdfWithProgress(file,path,value=>showProgress(value,'جارٍ رفع '+file.name));
+     showProgress(100,'اكتمل الرفع، جارٍ حفظ الملف في مكتبتك…');
+     const row=await upsertFile({source_type:'upload',source_id:id,title:file.name.replace(/\.pdf$/i,''),storage_path:path});
+     if(!row){await window.WNARAuth.client.storage.from(BUCKET).remove([path]);throw new Error('تم رفع الملف لكن تعذّر حفظ بياناته. تحقق من جداول ملفاتي في Supabase.')}
+     input.value='';await load();showProgress(100,'تم رفع الملف بنجاح');toast('تم رفع الملف إلى مكتبتك');
+     setTimeout(()=>{if(progress.isConnected)progress.hidden=true},1800);
+    }catch(error){
+     console.error('WNAR local PDF upload failed:',error);
+     const detail=error.status===403?'لا توجد صلاحية للرفع. تحقق من سياسات Storage وتسجيل الدخول.':error.status===413?'حجم الملف يتجاوز الحد المسموح.':error.status===409?'يوجد ملف بالمسار نفسه؛ أعد المحاولة.':(error.message||'حدث خطأ غير معروف أثناء الرفع.');
+     showProgress(0,'تعذّر رفع الملف: '+detail);bar.style.width='0%';percent.textContent='—';toast('تعذّر رفع الملف: '+detail);
+    }
+   };
   list.onclick=async e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.open){current=all.find(x=>x.id===b.dataset.open);location.hash='study-'+b.dataset.open;return}if(b.dataset.fav){const x=all.find(x=>x.id===b.dataset.fav);await window.WNARAuth.client.from('study_files').update({is_favorite:!x.is_favorite}).eq('id',x.id);load();return}if(b.dataset.move){const x=all.find(x=>x.id===b.dataset.move),name=prompt('اكتب اسم المجلد:\n'+folders.map(f=>f.name).join('\n')+'\n(اتركه فارغاً لإزالة المجلد)');if(name===null)return;const f=folders.find(f=>f.name===name.trim());const r=await window.WNARAuth.client.from('study_files').update({folder_id:f?f.id:null}).eq('id',x.id);if(r.error)toast('تعذّر النقل');else load();return}if(b.dataset.delete){const x=all.find(x=>x.id===b.dataset.delete);if(!confirm('حذف الملف وملاحظاته من حسابك؟'))return;const r=await window.WNARAuth.client.from('study_files').delete().eq('id',x.id);if(r.error){toast('تعذّر الحذف');return}if(x.storage_path)await window.WNARAuth.client.storage.from(BUCKET).remove([x.storage_path]);await load()}}
   await load()
  }
