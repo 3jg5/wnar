@@ -93,7 +93,7 @@
    pdfBytes=await loadPdfBytes(current);
    status('تم تنزيل الملف — جارٍ تجهيز الصفحات…');
    pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(pdfBytes),isEvalSupported:false}).promise;pageCount=pdf.numPages;
-   q('#study-page-count').textContent=pageCount+' صفحة';q('#study-page-total').textContent=pageCount;
+   q('#study-page-count').textContent=pageCount+' صفحة';
    if(current.total_pages!==pageCount){current.total_pages=pageCount;await window.WNARAuth.client.from('study_files').update({total_pages:pageCount}).eq('id',id)}
    pageNo=Math.max(1,Math.min(pageCount,current.current_page||1));
    buildPageStack();renderPageList();renderOutline().catch(error=>console.warn('PDF outline skipped:',error));bindNav();setupPageObservers();await renderPage(pageNo);status('تم تحميل الملف','ok');
