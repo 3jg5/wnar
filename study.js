@@ -210,7 +210,7 @@
   if(pageViews.has(pageNo))activatePage(pageNo);
   if(restore&&reader){const ratio=zoom/restore.oldScale;reader.scrollTop=Math.max(0,restore.stackTop+restore.localY*ratio-(restore.clientY-restore.readerTop));reader.scrollLeft=Math.max(0,restore.stackLeft+restore.localX*ratio-(restore.clientX-restore.readerLeft))}
  }
- async function getAnnotations(page){const key=keyFor(current.id,page),local=await localGet(key);if(Array.isArray(local))return local;if(navigator.onLine){const r=await window.WNARAuth.client.from('study_annotations').select('data').eq('study_file_id',current.id).eq('page_number',page).maybeSingle();if(!r.error&&r.data)return Array.isArray(r.data.data)?r.data.data:[]}return []}
+ async function getAnnotations(page){const key=keyFor(current.id,page),local=await localGet(key);if(Array.isArray(local)){pendingSaveData.set(current.id+':'+page,{fileId:current.id,page,data:local});updateManualSaveButton();return local}if(navigator.onLine){const r=await window.WNARAuth.client.from('study_annotations').select('data').eq('study_file_id',current.id).eq('page_number',page).maybeSingle();if(!r.error&&r.data)return Array.isArray(r.data.data)?r.data.data:[]}return []}
  function draw(){
   if(!inkCtx||!inkCanvas)return;const w=inkCanvas.width,h=inkCanvas.height;inkCtx.clearRect(0,0,w,h);
   strokes.forEach((s,i)=>{inkCtx.save();
@@ -346,7 +346,7 @@
  function bindManualSave(){
   q('#study-save-manual')?.addEventListener('click',()=>flushPendingSaves());
   q('#study-leave-save')?.addEventListener('click',saveThenLeave);
-  q('#study-leave-discard')?.addEventListener('click',()=>{pendingSaveData.clear();hideLeaveDialog();location.hash='#my-files'});
+  q('#study-leave-discard')?.addEventListener('click',async()=>{for(const entry of Array.from(pendingSaveData.values()))await localDel(keyFor(entry.fileId,entry.page));pendingSaveData.clear();updateManualSaveButton();hideLeaveDialog();location.hash='#my-files'});
   q('#study-leave-cancel')?.addEventListener('click',hideLeaveDialog);
   q('.study-back')?.addEventListener('click',e=>{if(hasUnsavedChanges()){e.preventDefault();showLeaveDialog()}});
   window.addEventListener('beforeunload',e=>{if(q('#study-workspace')&&hasUnsavedChanges()){e.preventDefault();e.returnValue=''}});
