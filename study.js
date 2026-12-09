@@ -110,6 +110,38 @@
    pageViews.set(n,{number:n,section,pdfCanvas:section.querySelector('.study-pdf-page'),inkCanvas:ink,strokes:[],history:[],redo:[],loaded:false,rendered:false,rendering:null});
   }
  }
+ async function renderOutline(){
+  const host=q('#study-outline');if(!host||!pdf)return;
+  try{
+   const outline=await pdf.getOutline();
+   if(!outline||!outline.length){
+    host.innerHTML='<p class="mute">لا يتوفر فهرس داخل هذا الملف.</p>';
+    return;
+   }
+   const entries=[];
+   async function collect(items,depth){
+    for(const item of items||[]){
+     let page=null;
+     try{
+      let dest=item.dest;
+      if(typeof dest==='string')dest=await pdf.getDestination(dest);
+      if(Array.isArray(dest)&&dest[0])page=await pdf.getPageIndex(dest[0])+1;
+     }catch(error){console.warn('Could not resolve PDF outline destination:',error)}
+     entries.push({title:item.title||'قسم دون عنوان',page,depth});
+     if(item.items&&item.items.length)await collect(item.items,depth+1);
+    }
+   }
+   await collect(outline,0);
+   host.innerHTML=entries.map(entry=>'<button class="page-thumb study-outline-item" type="button" data-outline-page="'+(entry.page||'')+'" style="margin-inline-start:'+Math.min(entry.depth,5)*12+'px" '+(entry.page?'':'disabled')+'>'+esc(entry.title)+(entry.page?' · '+entry.page:'')+'</button>').join('');
+   host.onclick=e=>{
+    const button=e.target.closest('[data-outline-page]');
+    if(button&&button.dataset.outlinePage)renderPage(Number(button.dataset.outlinePage));
+   };
+  }catch(error){
+   console.warn('PDF outline unavailable:',error);
+   host.innerHTML='<p class="mute">تعذّر تحميل فهرس الملف.</p>';
+  }
+ }
  function renderPageList(){
   const host=q('#study-page-list');if(!host)return;
   if(host.dataset.pageCount!==String(pageCount)){
