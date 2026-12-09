@@ -75,7 +75,7 @@
  '<div class="study-actions-group"><button class="tool-btn" id="study-undo" type="button">↶ تراجع</button><button class="tool-btn" id="study-redo" type="button">↷ إعادة</button><button class="tool-btn" id="study-clear" type="button">مسح الصفحة</button><button class="tool-btn export" id="study-export" type="button">تصدير PDF</button></div>',
  '</nav>',
  '<div class="study-layout"><aside class="study-pages" hidden aria-label="التنقل بين صفحات الملف"><div class="study-pages-head"><strong>الصفحات</strong><small id="study-page-count">—</small></div><div id="study-page-list"></div></aside>',
- '<main class="study-stage-wrap" id="study-reader" tabindex="0" aria-label="قارئ PDF بتمرير رأسي"><div class="study-page-stack" id="study-page-stack"></div>',
+ '<main class="study-stage-wrap" id="study-reader" data-lenis-prevent tabindex="0" aria-label="قارئ PDF بتمرير رأسي"><div class="study-page-stack" id="study-page-stack"></div>',
  '<p class="study-tip">اكتب بالقلم أو بالماوس. استخدم إصبعين للتحريك والتكبير، أو لوحة اللمس للتمرير.</p></main></div></div>'
  ].join('')}
  function filesShell(){return [
