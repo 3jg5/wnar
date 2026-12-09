@@ -256,7 +256,7 @@
  function bindCanvas(canvas){
   canvas.style.touchAction='none';
   canvas.addEventListener('pointerdown',e=>{
-   if(!current||!window.WNARAuth.user||touchPoints.size>1)return;
+   if(!current||!window.WNARAuth.user||touchPoints.size>1||(active&&active.pointerType!=='touch'))return;
    if(e.pointerType==='mouse'&&e.button!==0)return;
    const n=+canvas.dataset.page;activatePage(n);if(!pageViews.get(n)?.loaded)return;
    if(canvas.setPointerCapture)canvas.setPointerCapture(e.pointerId);
