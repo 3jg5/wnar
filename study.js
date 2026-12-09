@@ -259,6 +259,7 @@
   }
   let changed=false,next=[];
   strokes.forEach(stroke=>{
+   if(stroke.type==='smartHighlight'){const rects=(stroke.rects||[]).filter(r=>!(point.x>=r.x-radius&&point.x<=r.x+r.w+radius&&point.y>=r.y-radius&&point.y<=r.y+r.h+radius));if(rects.length!==(stroke.rects||[]).length){changed=true;if(rects.length)next.push({...stroke,rects})}else next.push(stroke);return}
    const pts=stroke.points||[];if(!pts.length){next.push(stroke);return}
    const kept=[];let segment=[];
    const flush=()=>{if(segment.length>1)kept.push({...stroke,points:segment});else if(segment.length===1)kept.push({...stroke,points:segment});segment=[]};
