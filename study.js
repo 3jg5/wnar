@@ -1,7 +1,7 @@
 /* WNAR Study Workspace */
 (function(){
  const BUCKET='wnar-student-files',DB_NAME='wnar-study-v1',STORE='pending';
- let current=null,pdf=null,pdfBytes=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',width=2.5,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pendingSaveData=new Map(),pageStack=null;
+ let current=null,pdf=null,pdfBytes=null,pdfSourceUrl=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',width=2.5,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pendingSaveData=new Map(),pageStack=null;
  const q=(s,r=document)=>r.querySelector(s);
  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const logged=()=>{if(window.WNARAuth.user)return true;toast('سجّل الدخول أولاً لحفظ ملفاتك وملاحظاتك');window.WNARAuth.login();return false};
@@ -12,23 +12,24 @@
  function pendingAll(){return new Promise(resolve=>{if(!idb)return resolve([]);const r=idb.transaction(STORE,'readonly').objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>resolve([])})}
  function status(msg,kind){const el=q('#study-save-state');if(el){el.textContent=msg;el.dataset.kind=kind||''}}
  function keyFor(id,page){return 'ann:'+id+':'+page}
- async function loadPdfBytes(row){
-  let blob;
+ async function loadPdfSource(row){
   if(row.source_type==='upload'){
    if(!row.storage_path)throw new Error('مسار الملف المرفوع غير محفوظ في قاعدة البيانات.');
-   const result=await window.WNARAuth.client.storage.from(BUCKET).download(row.storage_path);
-   if(result.error)throw new Error('تعذّر تنزيل الملف من التخزين: '+(result.error.message||'تحقق من صلاحيات Storage ومسار الملف.'));
-   blob=result.data;
-  }else{
-   const response=await fetch('/api/drive-pdf?id='+encodeURIComponent(row.source_id),{credentials:'same-origin'});
-   if(!response.ok)throw new Error('تعذّر جلب ملف Google Drive (HTTP '+response.status+').');
-   blob=await response.blob();
+   const result=await window.WNARAuth.client.storage.from(BUCKET).createSignedUrl(row.storage_path,3600);
+   if(result.error||!result.data||!result.data.signedUrl)throw new Error('تعذّر تجهيز رابط قراءة الملف: '+(result.error&&result.error.message||'تحقق من صلاحيات التخزين.'));
+   return result.data.signedUrl;
   }
-  if(!blob||blob.size<8)throw new Error('الملف الذي وصل من التخزين فارغ أو غير مكتمل.');
-  const bytes=await blob.arrayBuffer();
+  return '/api/drive-pdf?id='+encodeURIComponent(row.source_id);
+ }
+ async function loadPdfBytesForExport(){
+  if(pdfBytes)return pdfBytes;
+  if(!pdfSourceUrl)throw new Error('رابط الملف غير متاح للتصدير.');
+  const response=await fetch(pdfSourceUrl,{credentials:'same-origin'});
+  if(!response.ok)throw new Error('تعذّر تنزيل الملف للتصدير (HTTP '+response.status+').');
+  const bytes=await response.arrayBuffer();
   const signature=new TextDecoder().decode(new Uint8Array(bytes,0,Math.min(1024,bytes.byteLength)));
-  if(!signature.includes('%PDF-'))throw new Error('الملف المخزّن لا يحتوي على ترويسة PDF صحيحة؛ قد يكون رابط تنزيل أو صفحة خطأ بدلاً من الملف.');
-  return bytes;
+  if(!signature.includes('%PDF-'))throw new Error('المصدر لم يُرجع ملف PDF صالحاً.');
+  pdfBytes=bytes;return pdfBytes;
  }
  async function upsertFile(meta){if(!logged())return null;const payload={user_id:window.WNARAuth.user.id,source_type:meta.source_type,source_id:String(meta.source_id),title:meta.title,subject:meta.subject||null,grade:meta.grade||null,term:meta.term||null,storage_path:meta.storage_path||null,last_opened_at:new Date().toISOString()};const r=await window.WNARAuth.client.from('study_files').upsert(payload,{onConflict:'user_id,source_type,source_id'}).select('*').single();if(r.error){console.error(r.error);toast('تعذّر حفظ سجل الملف. طبّق ترحيل قاعدة البيانات أولاً.');return null}return r.data}
  function uploadPdfWithProgress(file,path,onProgress){
@@ -89,10 +90,10 @@
    q('#study-title').textContent=current.title;q('#study-subtitle').textContent=current.subject||'ملف دراسي';status('جارٍ فتح الملف…');
    if(!window.pdfjsLib)throw new Error('PDF.js غير محمّل');
    window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-   status('جارٍ تنزيل الملف والتحقق منه…');
-   pdfBytes=await loadPdfBytes(current);
-   status('تم تنزيل الملف — جارٍ تجهيز الصفحات…');
-   pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(pdfBytes),isEvalSupported:false}).promise;pageCount=pdf.numPages;
+   status('جارٍ الاتصال بالملف…');
+   pdfSourceUrl=await loadPdfSource(current);
+   status('جارٍ تحميل الصفحة الأولى…');
+   pdf=await window.pdfjsLib.getDocument({url:pdfSourceUrl,isEvalSupported:false,disableAutoFetch:true,disableStream:true,rangeChunkSize:65536}).promise;pageCount=pdf.numPages;
    q('#study-page-count').textContent=pageCount+' صفحة';
    if(current.total_pages!==pageCount){current.total_pages=pageCount;await window.WNARAuth.client.from('study_files').update({total_pages:pageCount}).eq('id',id)}
    pageNo=Math.max(1,Math.min(pageCount,current.current_page||1));
@@ -294,8 +295,7 @@
   window.addEventListener('resize',()=>{if(pdf&&q('#study-workspace'))rerenderLoadedPages().catch(console.error)},{passive:true});
  }
  async function exportPDF(){
-  if(!pdfBytes){toast('التصدير غير متاح لهذا المصدر؛ ارفع نسخة PDF إلى ملفاتي.');return}
-  try{status('جارٍ تجهيز PDF…');const doc=await window.PDFLib.PDFDocument.load(pdfBytes),pages=doc.getPages();
+  try{status('جارٍ تجهيز PDF…');const sourceBytes=await loadPdfBytesForExport();const doc=await window.PDFLib.PDFDocument.load(sourceBytes),pages=doc.getPages();
    for(let i=0;i<pages.length;i++){const data=await getAnnotations(i+1),pg=pages[i],sz=pg.getSize();data.forEach(s=>{if(s.type==='text'){pg.drawText(s.text,{x:s.x*sz.width,y:sz.height-s.y*sz.height,size:s.fontSize||12,color:window.PDFLib.rgb(.08,.25,.22)});return}const pts=s.points||[];for(let j=1;j<pts.length;j++){const a=pts[j-1],b=pts[j];pg.drawLine({start:{x:a.x*sz.width,y:sz.height-a.y*sz.height},end:{x:b.x*sz.width,y:sz.height-b.y*sz.height},thickness:s.width||2,color:window.PDFLib.rgb(.08,.3,.27),opacity:s.type==='highlighter'?.25:1})}})}
    const bytes=await doc.save(),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),a=document.createElement('a');a.href=url;a.download=(current.title||'WNAR')+'-annotated.pdf';a.click();URL.revokeObjectURL(url);status('تم تصدير PDF','ok')
   }catch(e){console.error(e);status('فشل التصدير','error')}
