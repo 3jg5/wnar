@@ -191,8 +191,7 @@
  }
  function updatePageControls(){
   const inp=q('#study-page-input');if(inp){inp.value=pageNo;inp.max=pageCount}
-  q('#study-prev').disabled=pageNo<=1;q('#study-next').disabled=pageNo>=pageCount;
-  q('#study-mark').textContent=(current.completed_pages||[]).includes(pageNo)?'✓ تمت مراجعتها':'○ علّم كمراجعة';
+  const indicator=q('#study-page-count');if(indicator)indicator.textContent=pageCount+' صفحة';
  }
  async function renderPage(n){
   if(!pdf)return;const target=Math.max(1,Math.min(n,pageCount));
@@ -281,9 +280,6 @@
  function setZoom(value){zoom=Math.max(.5,Math.min(2.5,Math.round(value*10)/10));updateViewControls();rerenderLoadedPages()}
  async function toggleFullscreen(){const el=q('#study-workspace');if(!el)return;try{if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen)await el.requestFullscreen();else el.classList.toggle('native-fullscreen')}catch(e){el.classList.toggle('native-fullscreen')}}
  function bindNav(){
-  q('#study-prev').onclick=()=>renderPage(pageNo-1);q('#study-next').onclick=()=>renderPage(pageNo+1);
-  q('#study-page-input').onchange=e=>renderPage(Math.max(1,Math.min(pageCount,Number(e.target.value)||1)));
-  q('#study-mark').onclick=async()=>{const page=pageNo,set=new Set(current.completed_pages||[]);set.has(page)?set.delete(page):set.add(page);current.completed_pages=Array.from(set).sort((a,b)=>a-b);current.review_status=set.size>=pageCount?'completed':'in_progress';const r=await window.WNARAuth.client.from('study_files').update({completed_pages:current.completed_pages,review_status:current.review_status}).eq('id',current.id);if(r.error){toast('تعذّر حفظ تقدم المراجعة');return}updatePageControls();status('تم حفظ التقدم','ok')};
   if(keyHandler)window.removeEventListener('keydown',keyHandler);
   keyHandler=e=>{if(!q('#study-workspace'))return;const tag=(e.target&&e.target.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||e.target.isContentEditable)return;
    if(e.ctrlKey&&e.key.toLowerCase()==='z'){e.preventDefault();q('#study-undo').click();return}
