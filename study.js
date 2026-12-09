@@ -110,6 +110,19 @@
    pageViews.set(n,{number:n,section,pdfCanvas:section.querySelector('.study-pdf-page'),inkCanvas:ink,strokes:[],history:[],redo:[],loaded:false,rendered:false,rendering:null});
   }
  }
+ function renderPageList(){
+  const host=q('#study-page-list');if(!host)return;
+  if(host.dataset.pageCount!==String(pageCount)){
+   host.innerHTML=Array.from({length:pageCount},(_,i)=>'<button class="page-thumb" type="button" data-page="'+(i+1)+'" aria-label="الانتقال إلى الصفحة '+(i+1)+'">'+(i+1)+'</button>').join('');
+   host.dataset.pageCount=String(pageCount);
+   host.onclick=e=>{const button=e.target.closest('[data-page]');if(button)renderPage(Number(button.dataset.page))};
+  }
+  host.querySelectorAll('[data-page]').forEach(button=>{
+   const active=Number(button.dataset.page)===pageNo;
+   button.classList.toggle('active',active);
+   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+  });
+ }
  function setupPageObservers(){
   if(renderObserver)renderObserver.disconnect();if(activeObserver)activeObserver.disconnect();
   const reader=q('#study-reader');
