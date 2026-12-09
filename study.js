@@ -12,7 +12,7 @@
  function pendingAll(){return new Promise(resolve=>{if(!idb)return resolve([]);const r=idb.transaction(STORE,'readonly').objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>resolve([])})}
  function status(msg,kind){const el=q('#study-save-state');if(el){el.textContent=msg;el.dataset.kind=kind||''}}
  function keyFor(id,page){return 'ann:'+id+':'+page}
- async function fileUrl(row){if(row.source_type==='upload'){const r=await window.WNARAuth.client.storage.from(BUCKET).createSignedUrl(row.storage_path,3600);if(r.error)throw r.error;return r.data.signedUrl}return 'https://drive.google.com/uc?export=download&id='+encodeURIComponent(row.source_id)}
+ async function fileUrl(row){if(row.source_type==='upload'){const r=await window.WNARAuth.client.storage.from(BUCKET).createSignedUrl(row.storage_path,3600);if(r.error)throw r.error;return r.data.signedUrl}return '/api/drive-pdf?id='+encodeURIComponent(row.source_id)}
  async function upsertFile(meta){if(!logged())return null;const payload={user_id:window.WNARAuth.user.id,source_type:meta.source_type,source_id:String(meta.source_id),title:meta.title,subject:meta.subject||null,grade:meta.grade||null,term:meta.term||null,storage_path:meta.storage_path||null,last_opened_at:new Date().toISOString()};const r=await window.WNARAuth.client.from('study_files').upsert(payload,{onConflict:'user_id,source_type,source_id'}).select('*').single();if(r.error){console.error(r.error);toast('تعذّر حفظ سجل الملف. طبّق ترحيل قاعدة البيانات أولاً.');return null}return r.data}
  async function openFromButton(b){if(!logged())return;const row=await upsertFile({source_type:'drive',source_id:b.dataset.id,title:b.dataset.nm||'ملف دراسي',subject:b.dataset.subject,grade:b.dataset.grade,term:b.dataset.term});if(row){current=row;location.hash='study-'+row.id}}
  function studyShell(){return [
@@ -51,7 +51,7 @@
    if(current.total_pages!==pageCount){current.total_pages=pageCount;await window.WNARAuth.client.from('study_files').update({total_pages:pageCount}).eq('id',id)}
    pageNo=Math.max(1,Math.min(pageCount,current.current_page||1));
    buildPageStack();renderPageList();await renderOutline();bindNav();setupPageObservers();await renderPage(pageNo);status('تم تحميل الملف','ok');
-  }catch(e){console.error(e);status('تعذّر فتح PDF','error');pageStack.innerHTML='<div class="study-error"><b>تعذّر عرض الملف داخل مساحة المذاكرة.</b><p>قد تمنع إعدادات Google Drive أو قيود CORS قراءة الملف مباشرة. جرّب رفع نسخة PDF إلى «ملفاتي»؛ الملفات المرفوعة تدعم أدوات التدوين.</p><a class="btn" target="_blank" rel="noopener" href="'+(current&&current.source_type==='drive'?'https://drive.google.com/file/d/'+encodeURIComponent(current.source_id)+'/view':'#')+'">فتح الملف الأصلي</a></div>'}
+  }catch(e){console.error(e);status('تعذّر فتح PDF','error');const isDrive=current&&current.source_type==='drive';pageStack.innerHTML='<div class="study-error"><b>تعذّر فتح ملف PDF.</b><p>'+(isDrive?'تأكد أن إعداد المشاركة في Google Drive هو «أي شخص لديه الرابط – مشاهد»، وأن تنزيل الملف مسموح. قد يمنع Google الوصول إذا كان الملف خاصاً أو تجاوز حد التنزيل.':'تأكد أن الملف سليم ومن نوع PDF، ثم حاول رفعه مرة أخرى.')+'</p>'+(isDrive?'<a class="btn" target="_blank" rel="noopener" href="https://drive.google.com/file/d/'+encodeURIComponent(current.source_id)+'/view">فتح الملف في Google Drive</a>':'')+' <a class="btn ghost" href="#my-files">العودة إلى ملفاتي</a></div>'}
  }
  function buildPageStack(){
   pageViews.clear();pageStack.innerHTML='';
