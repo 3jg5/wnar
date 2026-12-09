@@ -103,3 +103,38 @@
 .study-page-canvas-wrap{direction:ltr}
 
 .study-tip{display:none!important}
+
+
+/* Precision ink tools and two-finger navigation */
+.study-toolbar{position:relative;overflow:visible;flex-wrap:wrap;row-gap:7px}
+.study-tools-group{position:relative;display:flex;align-items:center;gap:4px}
+.study-tool-panel[hidden]{display:none!important}
+.study-tool-panel{position:absolute;top:calc(100% + 9px);inset-inline-start:0;z-index:100;width:min(340px,calc(100vw - 28px));padding:13px;display:grid;gap:12px;background:#fff;border:1px solid #d7e8e1;border-radius:15px;box-shadow:0 14px 38px rgba(15,55,45,.2);color:#234a43}
+.tool-panel-title{font-size:.82rem;font-weight:900;color:#244f45}
+.tool-swatches{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.tool-swatches button{width:29px;height:29px;border-radius:50%;border:3px solid #fff;background:var(--swatch);box-shadow:0 0 0 1px #c9d9d2;cursor:pointer}
+.tool-swatches button.selected{box-shadow:0 0 0 2px #0e7769,0 0 0 5px #d6eee5}
+.tool-line-styles{display:flex;gap:6px;flex-wrap:wrap}
+.tool-line-styles button{display:inline-flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #d8e7e0;border-radius:9px;background:#f7fbf9;color:#31594f;font-size:.75rem;font-weight:800}
+.tool-line-styles button.active{background:#e5f3ed;border-color:#75ae9b;color:#0c6557}
+.line-preview{display:inline-block;width:38px;height:2px;background:#31594f}
+.line-preview.dotted{height:3px;background:radial-gradient(circle,#31594f 1.3px,transparent 1.6px) left center/6px 3px repeat-x}
+.line-preview.dashed{background:repeating-linear-gradient(90deg,#31594f 0 8px,transparent 8px 13px)}
+.panel-range{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.76rem;font-weight:700;color:#527168}
+.panel-range input{width:135px;accent-color:#0e7769}
+.study-ink-page{touch-action:none!important;mix-blend-mode:multiply;cursor:crosshair}
+.study-stage-wrap{touch-action:none;overscroll-behavior:contain;scroll-behavior:auto}
+.study-page-stack{will-change:transform;transform-origin:50% 0}
+.study-page-canvas-wrap{isolation:isolate}
+.tool-options-toggle{min-width:28px;padding-inline:7px}
+.study-shell.is-night .study-tool-panel{background:#182d28;border-color:#36594f;color:#e1f1ea}
+.study-shell.is-night .tool-panel-title,.study-shell.is-night .panel-range{color:#c9e3d8}
+.study-shell.is-night .tool-line-styles button{background:#213a33;border-color:#36594f;color:#d8ebe2}
+.study-shell.is-night .tool-line-styles button.active{background:#0e7568}
+@media(max-width:700px){
+ .study-toolbar{flex-wrap:wrap;overflow:visible;max-height:none}
+ .study-tool-panel{position:fixed;top:auto;bottom:12px;inset-inline:10px;width:auto;max-height:45vh;overflow:auto}
+ .study-tools-group{gap:3px}
+ .tool-options-toggle{min-width:25px;padding-inline:5px}
+ .tool-swatches button{width:32px;height:32px}
+}
