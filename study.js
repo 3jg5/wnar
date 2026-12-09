@@ -1,7 +1,7 @@
 /* WNAR Study Workspace */
 (function(){
  const BUCKET='wnar-student-files',DB_NAME='wnar-study-v1',STORE='pending';
- let current=null,pdf=null,pdfBytes=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',width=2.5,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pageStack=null;
+ let current=null,pdf=null,pdfBytes=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',width=2.5,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pendingSaveData=new Map(),pageStack=null;
  const q=(s,r=document)=>r.querySelector(s);
  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const logged=()=>{if(window.WNARAuth.user)return true;toast('سجّل الدخول أولاً لحفظ ملفاتك وملاحظاتك');window.WNARAuth.login();return false};
@@ -64,16 +64,15 @@
  '<div class="study-shell" id="study-workspace">',
  '<header class="study-top"><a class="study-back" href="#my-files" aria-label="العودة إلى ملفاتي">← <span>ملفاتي</span></a>',
  '<div class="study-heading"><strong id="study-title">مساحة المذاكرة</strong><small id="study-subtitle">يتم تحميل الملف…</small></div><span id="study-save-state" role="status" aria-live="polite">جاهز</span>',
- '<div class="study-top-actions"><button class="study-icon-btn" id="study-outline-toggle" type="button">الفهرس</button><button class="study-icon-btn" id="study-night" type="button">الوضع الليلي</button><button class="study-icon-btn primary" id="study-fullscreen" type="button">⛶ ملء الشاشة</button></div></header>',
+ '<div class="study-top-actions"><button class="study-icon-btn" id="study-outline-toggle" type="button">الفهرس</button><button class="study-icon-btn" id="study-night" type="button">الوضع الليلي</button><button class="study-icon-btn primary" id="study-fullscreen" type="button">⛶ ملء الشاشة</button></div><div id="study-outline" class="study-outline" hidden></div></header>',
  '<nav class="study-toolbar" role="toolbar" aria-label="أدوات المذاكرة"><div class="study-tools-group">',
- '<button class="tool-btn active" data-tool="pen" type="button">✎ القلم</button><button class="tool-btn" data-tool="highlighter" type="button">▰ التظليل</button><button class="tool-btn" data-tool="eraser" type="button">⌫ الممحاة</button><button class="tool-btn" data-tool="text" type="button">T نص</button><button class="tool-btn" data-tool="sticky" type="button">▤ ملاحظة</button><button class="tool-btn" data-tool="rectangle" type="button">□ مستطيل</button><button class="tool-btn" data-tool="line" type="button">／ خط</button><button class="tool-btn" data-tool="select" type="button">↖ تحديد</button></div>',
+ '<button class="tool-btn active" data-tool="pen" type="button">✎ قلم الكتابة</button><button class="tool-btn" data-tool="highlighter" type="button">▰ تظليل</button><button class="tool-btn" data-tool="eraser" type="button">⌫ ممحاة</button></div>',
  '<div class="study-tool-settings"><label class="study-color"><input id="study-color" type="color" value="#174f49" aria-label="لون القلم"></label><label class="study-size">السماكة <input id="study-width" type="range" min="1" max="12" step=".5" value="2.5" aria-label="سماكة القلم"></label></div>',
  '<div class="study-actions-group"><button class="tool-btn" id="study-undo" type="button">↶ تراجع</button><button class="tool-btn" id="study-redo" type="button">↷ إعادة</button><button class="tool-btn" id="study-clear" type="button">مسح الصفحة</button><button class="tool-btn export" id="study-export" type="button">تصدير PDF</button></div>',
  '<div class="study-view-controls"><button class="tool-btn" id="study-zoom-out" type="button" aria-label="تصغير">−</button><span id="study-zoom-label">100%</span><button class="tool-btn" id="study-zoom-in" type="button" aria-label="تكبير">+</button><button class="tool-btn active" id="study-fit-width" type="button">ملاءمة العرض</button><button class="tool-btn" id="study-fit-page" type="button">ملاءمة الصفحة</button></div></nav>',
- '<div class="study-layout"><aside class="study-pages" aria-label="التنقل بين صفحات الملف"><div class="study-pages-head"><strong>الصفحات</strong><small id="study-page-count">—</small></div><div id="study-outline" class="study-outline" hidden></div><div id="study-page-list"></div></aside>',
+ '<div class="study-layout"><aside class="study-pages" hidden aria-label="التنقل بين صفحات الملف"><div class="study-pages-head"><strong>الصفحات</strong><small id="study-page-count">—</small></div><div id="study-page-list"></div></aside>',
  '<main class="study-stage-wrap" id="study-reader" tabindex="0" aria-label="قارئ PDF بتمرير رأسي"><div class="study-page-stack" id="study-page-stack"></div>',
- '<div class="study-nav"><button class="btn ghost" id="study-prev" type="button">السابق</button><label class="study-page-jump">صفحة <input id="study-page-input" type="number" min="1" value="1" aria-label="رقم الصفحة"> من <span id="study-page-total">—</span></label><button class="btn ghost" id="study-mark" type="button">○ علّم كمراجعة</button><button class="btn ghost" id="study-next" type="button">التالي</button></div>',
- '<p class="study-tip">مرّر للأعلى أو للأسفل لقراءة الصفحات بالتتابع، أو اختر رقم الصفحة أو صورتها المصغّرة. لا يوجد عرض صفحتين جنباً إلى جنب.</p></main></div></div>'
+ '<p class="study-tip">اكتب بالقلم على الشاشة أو استخدم الماوس. مرّر بإصبعك للتنقل بين الصفحات.</p></main></div></div>'
  ].join('')}
  function filesShell(){return [
  '<section class="myfiles-head"><a class="btn ghost" href="#grades">العودة للمواد</a><h1 class="page-t">ملفاتي</h1><p class="mute">مكتبتك الدراسية الشخصية، محفوظة في حسابك.</p>',
@@ -158,7 +157,7 @@
  function setupPageObservers(){
   if(renderObserver)renderObserver.disconnect();if(activeObserver)activeObserver.disconnect();
   const reader=q('#study-reader');
-  renderObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){const n=+entry.target.dataset.page;ensurePageRendered(n).catch(e=>console.error('PDF page render failed',n,e));renderObserver.unobserve(entry.target)}}),{root:reader,rootMargin:'1200px 0px',threshold:0});
+  renderObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){const n=+entry.target.dataset.page;ensurePageRendered(n).catch(e=>console.error('PDF page render failed',n,e));renderObserver.unobserve(entry.target)}}),{root:reader,rootMargin:'650px 0px',threshold:0});
   activeObserver=new IntersectionObserver(entries=>{
    const visible=entries.filter(x=>x.isIntersecting).sort((x,y)=>y.intersectionRatio-x.intersectionRatio);
    if(visible.length){const n=+visible[0].target.dataset.page;if(n!==pageNo)activatePage(n)}
@@ -179,7 +178,7 @@
  async function ensurePageRendered(n){
   const state=await loadPageState(n);if(state.rendered)return state;if(state.rendering)return state.rendering;
   state.rendering=(async()=>{
-   const p=await pdf.getPage(n),base=p.getViewport({scale:1}),reader=q('#study-reader'),availableWidth=Math.max(300,reader.clientWidth-58),fitWidth=Math.min(2.2,availableWidth/base.width),scale=Math.max(.35,Math.min(3,fitWidth*zoom)),vp=p.getViewport({scale}),dpr=Math.min(devicePixelRatio||1,2);
+   const p=await pdf.getPage(n),base=p.getViewport({scale:1}),reader=q('#study-reader'),availableWidth=Math.max(180,reader.clientWidth-32),fitWidth=availableWidth/base.width,fitPage=Math.min(fitWidth,Math.max(180,reader.clientHeight-42)/base.height),fitScale=fitMode==='page'?fitPage:fitWidth,scale=Math.max(.3,Math.min(2,fitScale*zoom)),vp=p.getViewport({scale}),dpr=Math.min(devicePixelRatio||1,1.5);
    state.section.style.setProperty('--page-ratio',base.width+'/'+base.height);
    state.pdfCanvas.width=Math.floor(vp.width*dpr);state.pdfCanvas.height=Math.floor(vp.height*dpr);state.pdfCanvas.style.width=vp.width+'px';state.pdfCanvas.style.height=vp.height+'px';
    state.inkCanvas.width=state.pdfCanvas.width;state.inkCanvas.height=state.pdfCanvas.height;state.inkCanvas.style.width=vp.width+'px';state.inkCanvas.style.height=vp.height+'px';
@@ -197,7 +196,7 @@
  }
  async function renderPage(n){
   if(!pdf)return;const target=Math.max(1,Math.min(n,pageCount));
-  await ensurePageRendered(target);activatePage(target);
+  await flushPendingSaves();await ensurePageRendered(target);activatePage(target);
   const section=pageViews.get(target).section;
   section.scrollIntoView({behavior:'smooth',block:'start'});
   scheduleProgress();
@@ -225,15 +224,13 @@
  function syncActivePage(){const state=pageViews.get(pageNo);if(state){state.strokes=strokes;state.history=history;state.redo=redo}}
  function eventPoint(e,canvas){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:e.pointerType==='pen'&&e.pressure?e.pressure:.5}}
  function bindCanvas(canvas){
-  canvas.style.touchAction='none';
+  canvas.style.touchAction='pan-y';
   canvas.addEventListener('pointerdown',e=>{
    if(!current||!window.WNARAuth.user||e.pointerType==='touch')return;
    const n=+canvas.dataset.page;activatePage(n);if(!pageViews.get(n)?.loaded)return;
    canvas.setPointerCapture(e.pointerId);const pt=eventPoint(e,canvas);
-   if(tool==='text'||tool==='sticky'){const val=prompt(tool==='sticky'?'اكتب محتوى الملاحظة اللاصقة:':'اكتب النص:');if(val&&val.trim()){snapshot();strokes.push(tool==='sticky'?{type:'note',x:pt.x,y:pt.y,text:val.trim(),w:.28,h:.15}:{type:'text',x:pt.x,y:pt.y,text:val.trim(),color:color,fontSize:20});syncActivePage();draw();scheduleSave()}return}
    if(tool==='eraser'){let best=-1,dist=.025;strokes.forEach((s,i)=>(s.points||[]).forEach(p=>{const d=Math.hypot(p.x-pt.x,p.y-pt.y);if(d<dist){dist=d;best=i}}));if(best>=0){snapshot();strokes.splice(best,1);syncActivePage();draw();scheduleSave()}return}
-   if(tool==='select'){let best=-1,dist=.04;strokes.forEach((s,i)=>(s.points||[]).forEach(p=>{const d=Math.hypot(p.x-pt.x,p.y-pt.y);if(d<dist){dist=d;best=i}}));selectedIndex=best;draw();return}
-   snapshot();active={type:tool==='highlighter'?'highlighter':tool==='rectangle'?'rectangle':tool==='line'?'line':'pen',color:color,width:tool==='highlighter'?Math.max(width*3,8):width,points:[pt]};strokes.push(active);syncActivePage();draw();
+   snapshot();active={type:tool==='highlighter'?'highlighter':'pen',color:color,width:tool==='highlighter'?Math.max(width*3,8):width,points:[pt]};strokes.push(active);syncActivePage();draw();
   });
   canvas.addEventListener('pointermove',e=>{if(!active||!canvas.hasPointerCapture(e.pointerId))return;active.points.push(eventPoint(e,canvas));syncActivePage();draw()});
   const end=e=>{if(active){active=null;syncActivePage();scheduleSave()}if(e&&canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)};
@@ -246,20 +243,27 @@
   const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',current.id).eq('page_number',page).maybeSingle();
   const r=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:current.id,page_number:page,data:data,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});
   if(r.error){if(page===pageNo)status('محفوظ محلياً — تعذرت المزامنة','pending');console.error(r.error);return}
-  await localDel(key);if(page===pageNo)status('تم الحفظ والمزامنة','ok');
+  await localDel(key);const latest=pendingSaveData.get(page);if(latest&&JSON.stringify(latest)===JSON.stringify(data))pendingSaveData.delete(page);if(page===pageNo)status('تم الحفظ تلقائياً','ok');
  }
  function scheduleSave(){
   if(!current)return;syncActivePage();const page=pageNo,data=JSON.parse(JSON.stringify(strokes));
+  pendingSaveData.set(page,data);localPut(keyFor(current.id,page),data);
   if(saveTimers.has(page))clearTimeout(saveTimers.get(page));
-  saveTimers.set(page,setTimeout(()=>{saveTimers.delete(page);savePage(page,data)},650));
-  status('تغييرات غير محفوظة','pending');
+  saveTimers.set(page,setTimeout(()=>{saveTimers.delete(page);savePage(page,data)},5000));
+  status('تم حفظ التغييرات محلياً — ستتم المزامنة تلقائياً','pending');
+ }
+ async function flushPendingSaves(){
+  if(!current||!window.WNARAuth.user)return;
+  const jobs=[];
+  for(const [page,data] of pendingSaveData){if(saveTimers.has(page))clearTimeout(saveTimers.get(page));saveTimers.delete(page);jobs.push(savePage(page,data))}
+  await Promise.allSettled(jobs);
  }
  function scheduleProgress(){
   if(progressTimer)clearTimeout(progressTimer);const page=pageNo;
   progressTimer=setTimeout(async()=>{const r=await window.WNARAuth.client.from('study_files').update({current_page:page,last_opened_at:new Date().toISOString()}).eq('id',current.id);if(r.error)status('تعذّر حفظ التقدم','error')},450);
  }
  function bindToolbar(){
-  q('.study-toolbar').querySelectorAll('[data-tool]').forEach(btn=>btn.onclick=()=>{tool=btn.dataset.tool;q('.study-toolbar').querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===btn));q('#study-reader').classList.toggle('ink-mode',tool!=='select'&&tool!=='eraser'&&tool!=='text'&&tool!=='sticky')});
+  q('.study-toolbar').querySelectorAll('[data-tool]').forEach(btn=>btn.onclick=()=>{tool=btn.dataset.tool;q('.study-toolbar').querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===btn));q('#study-reader').classList.toggle('ink-mode',tool!=='eraser')});
   q('#study-color').oninput=e=>color=e.target.value;q('#study-width').oninput=e=>width=+e.target.value;
   q('#study-undo').onclick=()=>{if(!history.length)return;redo.push(JSON.stringify(strokes));strokes=JSON.parse(history.pop());syncActivePage();selectedIndex=-1;draw();scheduleSave()};
   q('#study-redo').onclick=()=>{if(!redo.length)return;history.push(JSON.stringify(strokes));strokes=JSON.parse(redo.pop());syncActivePage();selectedIndex=-1;draw();scheduleSave()};
@@ -349,6 +353,9 @@
   await load()
  }
  window.WNARStudy={openFromButton:openFromButton,mountStudy:mountStudy,mountMyFiles:mountMyFiles};
- window.addEventListener('online',async()=>{if(!window.WNARAuth.user)return;const all=await pendingAll();for(const item of all){if(!item.key.startsWith('ann:'))continue;const parts=item.key.split(':');const fileId=parts[1],page=Number(parts[2]);if(!fileId||!Number.isInteger(page))continue;const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',fileId).eq('page_number',page).maybeSingle();const result=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:fileId,page_number:page,data:item.value,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});if(!result.error)await localDel(item.key)}if(current){const pending=await localGet(keyFor(current.id,pageNo));if(Array.isArray(pending)&&pageViews.has(pageNo)){const state=pageViews.get(pageNo);state.strokes=pending;if(pageNo===pageNo){strokes=pending;draw()}status('تمت مزامنة الملاحظات','ok')}}});
+ window.addEventListener('hashchange',()=>{if(q('#study-workspace'))flushPendingSaves()});
+ window.addEventListener('pagehide',()=>{if(q('#study-workspace'))flushPendingSaves()});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&q('#study-workspace'))flushPendingSaves()});
+ window.addEventListener('online',async()=>{if(!window.WNARAuth.user)return;const all=await pendingAll();for(const item of all){if(!item.key.startsWith('ann:'))continue;const parts=item.key.split(':');const fileId=parts[1],page=Number(parts[2]);if(!fileId||!Number.isInteger(page))continue;const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',fileId).eq('page_number',page).maybeSingle();const result=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:fileId,page_number:page,data:item.value,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});if(!result.error){await localDel(item.key);pendingSaveData.delete(page)}}if(current){const pending=await localGet(keyFor(current.id,pageNo));if(Array.isArray(pending)&&pageViews.has(pageNo)){const state=pageViews.get(pageNo);state.strokes=pending;if(pageNo===pageNo){strokes=pending;draw()}status('تمت مزامنة الملاحظات','ok')}}});
  openDB().catch(console.warn)
 })();
