@@ -12,7 +12,24 @@
  function pendingAll(){return new Promise(resolve=>{if(!idb)return resolve([]);const r=idb.transaction(STORE,'readonly').objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>resolve([])})}
  function status(msg,kind){const el=q('#study-save-state');if(el){el.textContent=msg;el.dataset.kind=kind||''}}
  function keyFor(id,page){return 'ann:'+id+':'+page}
- async function fileUrl(row){if(row.source_type==='upload'){const r=await window.WNARAuth.client.storage.from(BUCKET).createSignedUrl(row.storage_path,3600);if(r.error)throw r.error;return r.data.signedUrl}return '/api/drive-pdf?id='+encodeURIComponent(row.source_id)}
+ async function loadPdfBytes(row){
+  let blob;
+  if(row.source_type==='upload'){
+   if(!row.storage_path)throw new Error('مسار الملف المرفوع غير محفوظ في قاعدة البيانات.');
+   const result=await window.WNARAuth.client.storage.from(BUCKET).download(row.storage_path);
+   if(result.error)throw new Error('تعذّر تنزيل الملف من التخزين: '+(result.error.message||'تحقق من صلاحيات Storage ومسار الملف.'));
+   blob=result.data;
+  }else{
+   const response=await fetch('/api/drive-pdf?id='+encodeURIComponent(row.source_id),{credentials:'same-origin'});
+   if(!response.ok)throw new Error('تعذّر جلب ملف Google Drive (HTTP '+response.status+').');
+   blob=await response.blob();
+  }
+  if(!blob||blob.size<8)throw new Error('الملف الذي وصل من التخزين فارغ أو غير مكتمل.');
+  const bytes=await blob.arrayBuffer();
+  const signature=new TextDecoder().decode(new Uint8Array(bytes,0,Math.min(1024,bytes.byteLength)));
+  if(!signature.includes('%PDF-'))throw new Error('الملف المخزّن لا يحتوي على ترويسة PDF صحيحة؛ قد يكون رابط تنزيل أو صفحة خطأ بدلاً من الملف.');
+  return bytes;
+ }
  async function upsertFile(meta){if(!logged())return null;const payload={user_id:window.WNARAuth.user.id,source_type:meta.source_type,source_id:String(meta.source_id),title:meta.title,subject:meta.subject||null,grade:meta.grade||null,term:meta.term||null,storage_path:meta.storage_path||null,last_opened_at:new Date().toISOString()};const r=await window.WNARAuth.client.from('study_files').upsert(payload,{onConflict:'user_id,source_type,source_id'}).select('*').single();if(r.error){console.error(r.error);toast('تعذّر حفظ سجل الملف. طبّق ترحيل قاعدة البيانات أولاً.');return null}return r.data}
  function uploadPdfWithProgress(file,path,onProgress){
   return new Promise(async(resolve,reject)=>{
@@ -71,11 +88,13 @@
    await openDB();
    if(!current||current.id!==id){const r=await window.WNARAuth.client.from('study_files').select('*').eq('id',id).single();if(r.error)throw r.error;current=r.data}
    q('#study-title').textContent=current.title;q('#study-subtitle').textContent=current.subject||'ملف دراسي';status('جارٍ فتح الملف…');
-   const url=await fileUrl(current);if(!window.pdfjsLib)throw new Error('PDF.js غير محمّل');
+   if(!window.pdfjsLib)throw new Error('PDF.js غير محمّل');
    window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-   pdf=await window.pdfjsLib.getDocument({url,withCredentials:false}).promise;pageCount=pdf.numPages;
+   status('جارٍ تنزيل الملف والتحقق منه…');
+   pdfBytes=await loadPdfBytes(current);
+   status('تم تنزيل الملف — جارٍ تجهيز الصفحات…');
+   pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(pdfBytes),isEvalSupported:false}).promise;pageCount=pdf.numPages;
    q('#study-page-count').textContent=pageCount+' صفحة';q('#study-page-total').textContent=pageCount;
-   pdfBytes=await fetch(url).then(r=>{if(!r.ok)throw new Error('تعذر تنزيل PDF');return r.arrayBuffer()}).catch(()=>null);
    if(current.total_pages!==pageCount){current.total_pages=pageCount;await window.WNARAuth.client.from('study_files').update({total_pages:pageCount}).eq('id',id)}
    pageNo=Math.max(1,Math.min(pageCount,current.current_page||1));
    buildPageStack();renderPageList();await renderOutline();bindNav();setupPageObservers();await renderPage(pageNo);status('تم تحميل الملف','ok');
