@@ -137,6 +137,15 @@ textarea,.ansrow input{padding:12px;border-radius:14px;border:2px solid var(--li
 .art .img{height:170px;display:block;padding:0}.art .img img{width:100%;height:100%;object-fit:cover;display:block}.cover{width:100%;border-radius:20px;box-shadow:var(--sh);margin-bottom:16px;display:block}.body p{margin:8px 0}.body li{margin:4px 0}.body hr{border:0;border-top:1px solid var(--line);margin:16px 0}.tip{background:color-mix(in srgb,var(--spark) 22%,transparent);border-right:4px solid var(--spark);border-radius:14px;padding:12px 14px;margin:12px 0;color:var(--ink)}.tt{font-weight:800;color:var(--teal)!important;margin-top:16px!important}
 .subj button.on{background:var(--teal);color:#fff}.subj button.on .cnt{background:#fff;color:var(--teal)}.adsub{padding:10px 0}
 .file.ed{display:flex;gap:8px;align-items:center}.file.ed .ai{margin:0}.file.ed .nm{flex:1 1 160px;min-width:0}.file.ed .sc{flex:0 1 160px;width:auto}.ck{width:20px;height:20px;accent-color:var(--teal);flex:none}.file.ed .btn{padding:8px 12px;flex:none}details{margin:8px 0}summary{cursor:pointer}@media(max-width:600px){.file.ed{flex-wrap:wrap}.file.ed .nm{flex:1 1 100%;order:2}.file.ed .ck{order:1}.file.ed .sc{order:3;flex:1}}
+
+/* WNAR study workspace */
+.study-shell{width:100%;max-width:1180px;margin:0 auto;padding:14px 0 34px}.study-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card);padding:12px;border-radius:18px;box-shadow:var(--sh);margin-bottom:12px}.study-heading{flex:1;min-width:150px;display:flex;flex-direction:column;line-height:1.35}.study-heading small{color:var(--mute)}#study-save-state{font-size:.85rem;color:var(--mute)}#study-save-state[data-kind=ok]{color:#16865d}#study-save-state[data-kind=error]{color:#c34b42}#study-save-state[data-kind=pending]{color:#a97818}
+.study-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px;background:var(--card);border-radius:18px;box-shadow:var(--sh);margin-bottom:12px}.tool-btn{border:1px solid var(--line);border-radius:11px;padding:8px 11px;color:var(--ink);background:var(--bg);font-weight:700;font-size:.9rem}.tool-btn.active{background:var(--teal);border-color:var(--teal);color:#fff}.study-color input{width:32px;height:32px;border:0;background:none;vertical-align:middle}.study-size{display:flex;align-items:center;gap:5px;font-size:.8rem;color:var(--mute)}.study-size input{width:85px}
+.study-layout{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;align-items:start}.study-pages{background:var(--card);padding:10px 6px;border-radius:16px;box-shadow:var(--sh);position:sticky;top:78px;max-height:70vh;overflow:auto;text-align:center}.study-pages strong{font-size:.8rem;color:var(--mute)}#study-page-list{display:grid;gap:6px;margin-top:8px}.page-thumb{padding:8px 3px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-size:.85rem}.page-thumb.active{background:var(--teal);color:#fff}
+.study-stage-wrap{min-width:0;text-align:center}.study-stage{position:relative;display:inline-block;max-width:100%;min-height:280px;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.13);border-radius:4px;overflow:hidden;line-height:0}.study-stage canvas{display:block;max-width:100%;height:auto}#study-ink{position:absolute;inset:0;z-index:2;touch-action:none}.study-nav{display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap;padding:12px}.study-tip{font-size:.82rem;color:var(--mute);padding:8px}.study-error{padding:30px 18px;line-height:1.8;max-width:650px;margin:auto}.study-error p{margin:10px 0;color:var(--mute)}
+.myfiles-head{padding:18px 0}.myfiles-head>.page-t{margin-top:16px}.myfiles-actions,.myfiles-folder{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:14px 0}.myfiles-actions .ai,.myfiles-folder .ai{flex:1;min-width:170px}.myfiles-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}.myfiles-stats>div{background:var(--card);border-radius:15px;padding:13px 6px;text-align:center;box-shadow:var(--sh)}.myfiles-stats b{display:block;color:var(--teal);font-size:1.45rem}.myfiles-stats small{color:var(--mute)}.myfiles-grid{display:grid;gap:10px;margin-top:16px}.myfile-card{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:17px;padding:13px;box-shadow:var(--sh);min-width:0}.myfile-icon{width:48px;height:58px;border-radius:10px;background:color-mix(in srgb,var(--teal) 12%,var(--card));color:var(--teal);display:grid;place-items:center;font-weight:800;flex:none}.myfile-info{flex:1;min-width:0;text-align:right}.myfile-info>b{display:block;overflow-wrap:anywhere}.myfile-info small{display:block;color:var(--mute);font-size:.8rem}.myfile-progress{height:6px;background:var(--line);border-radius:8px;overflow:hidden;margin:7px 0}.myfile-progress i{display:block;height:100%;background:var(--teal);border-radius:8px}.myfile-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.myfile-actions .btn{padding:6px 9px;font-size:.8rem}
+@media(max-width:700px){.study-layout{grid-template-columns:1fr}.study-pages{position:static;max-height:90px;overflow:auto}.study-pages strong{display:none}#study-page-list{display:flex;gap:6px}.page-thumb{min-width:36px}.study-toolbar{gap:5px}.tool-btn{padding:7px 8px;font-size:.8rem}.study-size{width:100%}.myfile-card{align-items:flex-start;flex-wrap:wrap}.myfile-actions{width:100%}.myfile-actions .btn{flex:1}.myfiles-stats{grid-template-columns:repeat(2,1fr)}}
+
 </style>
 </head>
 <body>
@@ -148,7 +157,7 @@ textarea,.ansrow input{padding:12px;border-radius:14px;border:2px solid var(--li
 
 <div id="menu"><div class="panel">
   <button class="x" id="close" aria-label="إغلاق">✕</button>
-  <a href="#home">الصفحة الرئيسية</a><a href="#grades">الصفوف</a><a href="#articles">مقالاتنا</a><a href="#discuss">مجموعة النقاش</a><a href="#about-us">من نحن</a><a href="#contact">تواصل معنا</a>
+  <a href="#home">الصفحة الرئيسية</a><a href="#grades">الصفوف</a><a href="#articles">مقالاتنا</a><a href="#discuss">مجموعة النقاش</a><a href="#my-files">ملفاتي</a><a href="#about-us">من نحن</a><a href="#contact">تواصل معنا</a>
 </div></div>
 
 <main class="wrap" id="app"></main>
@@ -167,6 +176,9 @@ textarea,.ansrow input{padding:12px;border-radius:14px;border:2px solid var(--li
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="study.js"></script>
 <script>
 const $=s=>document.querySelector(s), app=$('#app');
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -233,12 +245,14 @@ function route(){UNS.splice(0).forEach(f=>f());
  else if(h==='book')html=views.book();
  else if(h==='admin')html=views.admin();
  else if(h==='discuss')html=views.discuss();
+ else if(h==='my-files')html='<section><h1 class="page-t">ملفاتي</h1><p class="mute">جارٍ تجهيز مكتبتك…</p></section>';
+ else if(/^study-[0-9a-f-]{36}$/i.test(h))html='<section><p class="mute">جارٍ فتح مساحة المذاكرة…</p></section>';
  else if(ARTS[h])html=views.article(h);
  else if(h==='about-us')html=views.about();
  else if(/^sub-(9|10|11|12)-[12]-\d+(-(ex|sm|bk|ot|c\d+))?$/.test(h)&&SUBJ[+h.split('-')[3]]){const p=h.split('-');html=views.subject(p[1],p[2],+p[3],p[4])}
  else if(/^s-(9|10|11|12)-[12]$/.test(h)){const p=h.split('-');html=views.subjects(p[1],p[2])}
  else html=views.home();
- const go=()=>{app.innerHTML=html;window.lenis?lenis.scrollTo(0,{immediate:true}):scrollTo(0,0);bind();fx();if(h==='discuss')discuss();if(h==='admin')admin()};
+ const go=()=>{app.innerHTML=html;window.lenis?lenis.scrollTo(0,{immediate:true}):scrollTo(0,0);bind();fx();if(h==='discuss')discuss();if(h==='admin')admin();if(h==='my-files'&&window.WNARStudy)window.WNARStudy.mountMyFiles();if(/^study-[0-9a-f-]{36}$/i.test(h)&&window.WNARStudy)window.WNARStudy.mountStudy(h.slice(6))};
  if(window.gsap&&!reduce&&app.children.length){gsap.to(app,{opacity:0,y:14,duration:.22,ease:'power1.in',onComplete:()=>{go();gsap.fromTo(app,{opacity:0,y:20},{opacity:1,y:0,duration:.6,ease:'power3.out'})}})}else go();
 }
 function bind(){
@@ -491,7 +505,7 @@ const dlg=$('#dlg'),vw=$('#vw'),vf=$('#vf');let DB=null,UID=null,cur=null,ME=nul
 /* ===== المعاينة داخل الموقع ===== */
 const vsrc=c=>c.ty=='d'?`https://drive.google.com/embeddedfolderview?id=${c.id}#list`:`https://drive.google.com/file/d/${c.id}/preview`;
 const vmt=()=>$('#vm').textContent=cur.ty=='d'?'جرّب كملف':'جرّب كمجلد';
-app.addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(!b)return;cur={id:b.dataset.id,ty:b.dataset.ty,nm:b.dataset.nm};$('#vt').textContent=cur.nm;$('#vx').href=ext(cur.id,cur.ty);$('#vn').hidden=true;vmt();vf.src=vsrc(cur);vw.showModal()});
+app.addEventListener('click',e=>{const b=e.target.closest('button[data-id]');if(!b)return;if(b.dataset.ty==='f'&&window.WNARStudy){window.WNARStudy.openFromButton(b);return}cur={id:b.dataset.id,ty:b.dataset.ty,nm:b.dataset.nm};$('#vt').textContent=cur.nm;$('#vx').href=ext(cur.id,cur.ty);$('#vn').hidden=true;vmt();vf.src=vsrc(cur);vw.showModal()});
 $('#vm').onclick=()=>{cur.ty=cur.ty=='d'?'f':'d';$('#vn').hidden=true;vf.src=vsrc(cur);vmt()};
 $('#vc').onclick=()=>vw.close();vw.addEventListener('close',()=>vf.removeAttribute('src'));
 document.addEventListener('securitypolicyviolation',e=>{if(/frame|child/.test(e.violatedDirective))$('#vn').hidden=false});
