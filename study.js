@@ -96,7 +96,7 @@
    q('#study-page-count').textContent=pageCount+' صفحة';q('#study-page-total').textContent=pageCount;
    if(current.total_pages!==pageCount){current.total_pages=pageCount;await window.WNARAuth.client.from('study_files').update({total_pages:pageCount}).eq('id',id)}
    pageNo=Math.max(1,Math.min(pageCount,current.current_page||1));
-   buildPageStack();renderPageList();await renderOutline();bindNav();setupPageObservers();await renderPage(pageNo);status('تم تحميل الملف','ok');
+   buildPageStack();renderPageList();renderOutline().catch(error=>console.warn('PDF outline skipped:',error));bindNav();setupPageObservers();await renderPage(pageNo);status('تم تحميل الملف','ok');
   }catch(e){console.error(e);status('تعذّر فتح PDF','error');const isDrive=current&&current.source_type==='drive';pageStack.innerHTML='<div class="study-error"><b>تعذّر فتح ملف PDF.</b><p>'+(isDrive?'تأكد أن إعداد المشاركة في Google Drive هو «أي شخص لديه الرابط – مشاهد»، وأن تنزيل الملف مسموح. قد يمنع Google الوصول إذا كان الملف خاصاً أو تجاوز حد التنزيل.':'تأكد أن الملف سليم ومن نوع PDF، ثم حاول رفعه مرة أخرى.')+'</p>'+(isDrive?'<a class="btn" target="_blank" rel="noopener" href="https://drive.google.com/file/d/'+encodeURIComponent(current.source_id)+'/view">فتح الملف في Google Drive</a>':'')+' <a class="btn ghost" href="#my-files">العودة إلى ملفاتي</a></div>'}
  }
  function buildPageStack(){
