@@ -98,3 +98,6 @@
  .study-page-stack{gap:10px}
  .study-shell.native-fullscreen .study-toolbar,.study-shell:fullscreen .study-toolbar{max-height:38px}
 }
+
+.study-outline[hidden]{display:none!important}
+.study-page-canvas-wrap{direction:ltr}
