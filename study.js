@@ -1,7 +1,7 @@
 /* WNAR Study Workspace */
 (function(){
  const BUCKET='wnar-student-files',DB_NAME='wnar-study-v1',STORE='pending';
- let current=null,pdf=null,pdfBytes=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',width=2.5,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pageStack=null;
+ let current=null,pdf=null,pdfBytes=null,pdfSourceUrl=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',width=2.5,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pendingSaveData=new Map(),pageStack=null;
  const q=(s,r=document)=>r.querySelector(s);
  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const logged=()=>{if(window.WNARAuth.user)return true;toast('سجّل الدخول أولاً لحفظ ملفاتك وملاحظاتك');window.WNARAuth.login();return false};
@@ -12,23 +12,24 @@
  function pendingAll(){return new Promise(resolve=>{if(!idb)return resolve([]);const r=idb.transaction(STORE,'readonly').objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>resolve([])})}
  function status(msg,kind){const el=q('#study-save-state');if(el){el.textContent=msg;el.dataset.kind=kind||''}}
  function keyFor(id,page){return 'ann:'+id+':'+page}
- async function loadPdfBytes(row){
-  let blob;
+ async function loadPdfSource(row){
   if(row.source_type==='upload'){
    if(!row.storage_path)throw new Error('مسار الملف المرفوع غير محفوظ في قاعدة البيانات.');
-   const result=await window.WNARAuth.client.storage.from(BUCKET).download(row.storage_path);
-   if(result.error)throw new Error('تعذّر تنزيل الملف من التخزين: '+(result.error.message||'تحقق من صلاحيات Storage ومسار الملف.'));
-   blob=result.data;
-  }else{
-   const response=await fetch('/api/drive-pdf?id='+encodeURIComponent(row.source_id),{credentials:'same-origin'});
-   if(!response.ok)throw new Error('تعذّر جلب ملف Google Drive (HTTP '+response.status+').');
-   blob=await response.blob();
+   const result=await window.WNARAuth.client.storage.from(BUCKET).createSignedUrl(row.storage_path,3600);
+   if(result.error||!result.data||!result.data.signedUrl)throw new Error('تعذّر تجهيز رابط قراءة الملف: '+(result.error&&result.error.message||'تحقق من صلاحيات التخزين.'));
+   return result.data.signedUrl;
   }
-  if(!blob||blob.size<8)throw new Error('الملف الذي وصل من التخزين فارغ أو غير مكتمل.');
-  const bytes=await blob.arrayBuffer();
+  return '/api/drive-pdf?id='+encodeURIComponent(row.source_id);
+ }
+ async function loadPdfBytesForExport(){
+  if(pdfBytes)return pdfBytes;
+  if(!pdfSourceUrl)throw new Error('رابط الملف غير متاح للتصدير.');
+  const response=await fetch(pdfSourceUrl,{credentials:'same-origin'});
+  if(!response.ok)throw new Error('تعذّر تنزيل الملف للتصدير (HTTP '+response.status+').');
+  const bytes=await response.arrayBuffer();
   const signature=new TextDecoder().decode(new Uint8Array(bytes,0,Math.min(1024,bytes.byteLength)));
-  if(!signature.includes('%PDF-'))throw new Error('الملف المخزّن لا يحتوي على ترويسة PDF صحيحة؛ قد يكون رابط تنزيل أو صفحة خطأ بدلاً من الملف.');
-  return bytes;
+  if(!signature.includes('%PDF-'))throw new Error('المصدر لم يُرجع ملف PDF صالحاً.');
+  pdfBytes=bytes;return pdfBytes;
  }
  async function upsertFile(meta){if(!logged())return null;const payload={user_id:window.WNARAuth.user.id,source_type:meta.source_type,source_id:String(meta.source_id),title:meta.title,subject:meta.subject||null,grade:meta.grade||null,term:meta.term||null,storage_path:meta.storage_path||null,last_opened_at:new Date().toISOString()};const r=await window.WNARAuth.client.from('study_files').upsert(payload,{onConflict:'user_id,source_type,source_id'}).select('*').single();if(r.error){console.error(r.error);toast('تعذّر حفظ سجل الملف. طبّق ترحيل قاعدة البيانات أولاً.');return null}return r.data}
  function uploadPdfWithProgress(file,path,onProgress){
@@ -64,16 +65,15 @@
  '<div class="study-shell" id="study-workspace">',
  '<header class="study-top"><a class="study-back" href="#my-files" aria-label="العودة إلى ملفاتي">← <span>ملفاتي</span></a>',
  '<div class="study-heading"><strong id="study-title">مساحة المذاكرة</strong><small id="study-subtitle">يتم تحميل الملف…</small></div><span id="study-save-state" role="status" aria-live="polite">جاهز</span>',
- '<div class="study-top-actions"><button class="study-icon-btn" id="study-outline-toggle" type="button">الفهرس</button><button class="study-icon-btn" id="study-night" type="button">الوضع الليلي</button><button class="study-icon-btn primary" id="study-fullscreen" type="button">⛶ ملء الشاشة</button></div></header>',
+ '<div class="study-top-actions"><button class="study-icon-btn" id="study-outline-toggle" type="button">الفهرس</button><button class="study-icon-btn" id="study-night" type="button">الوضع الليلي</button><button class="study-icon-btn primary" id="study-fullscreen" type="button">⛶ ملء الشاشة</button></div><div id="study-outline" class="study-outline" hidden></div></header>',
  '<nav class="study-toolbar" role="toolbar" aria-label="أدوات المذاكرة"><div class="study-tools-group">',
- '<button class="tool-btn active" data-tool="pen" type="button">✎ القلم</button><button class="tool-btn" data-tool="highlighter" type="button">▰ التظليل</button><button class="tool-btn" data-tool="eraser" type="button">⌫ الممحاة</button><button class="tool-btn" data-tool="text" type="button">T نص</button><button class="tool-btn" data-tool="sticky" type="button">▤ ملاحظة</button><button class="tool-btn" data-tool="rectangle" type="button">□ مستطيل</button><button class="tool-btn" data-tool="line" type="button">／ خط</button><button class="tool-btn" data-tool="select" type="button">↖ تحديد</button></div>',
+ '<button class="tool-btn active" data-tool="pen" type="button">✎ قلم الكتابة</button><button class="tool-btn" data-tool="highlighter" type="button">▰ تظليل</button><button class="tool-btn" data-tool="eraser" type="button">⌫ ممحاة</button></div>',
  '<div class="study-tool-settings"><label class="study-color"><input id="study-color" type="color" value="#174f49" aria-label="لون القلم"></label><label class="study-size">السماكة <input id="study-width" type="range" min="1" max="12" step=".5" value="2.5" aria-label="سماكة القلم"></label></div>',
  '<div class="study-actions-group"><button class="tool-btn" id="study-undo" type="button">↶ تراجع</button><button class="tool-btn" id="study-redo" type="button">↷ إعادة</button><button class="tool-btn" id="study-clear" type="button">مسح الصفحة</button><button class="tool-btn export" id="study-export" type="button">تصدير PDF</button></div>',
  '<div class="study-view-controls"><button class="tool-btn" id="study-zoom-out" type="button" aria-label="تصغير">−</button><span id="study-zoom-label">100%</span><button class="tool-btn" id="study-zoom-in" type="button" aria-label="تكبير">+</button><button class="tool-btn active" id="study-fit-width" type="button">ملاءمة العرض</button><button class="tool-btn" id="study-fit-page" type="button">ملاءمة الصفحة</button></div></nav>',
- '<div class="study-layout"><aside class="study-pages" aria-label="التنقل بين صفحات الملف"><div class="study-pages-head"><strong>الصفحات</strong><small id="study-page-count">—</small></div><div id="study-outline" class="study-outline" hidden></div><div id="study-page-list"></div></aside>',
+ '<div class="study-layout"><aside class="study-pages" hidden aria-label="التنقل بين صفحات الملف"><div class="study-pages-head"><strong>الصفحات</strong><small id="study-page-count">—</small></div><div id="study-page-list"></div></aside>',
  '<main class="study-stage-wrap" id="study-reader" tabindex="0" aria-label="قارئ PDF بتمرير رأسي"><div class="study-page-stack" id="study-page-stack"></div>',
- '<div class="study-nav"><button class="btn ghost" id="study-prev" type="button">السابق</button><label class="study-page-jump">صفحة <input id="study-page-input" type="number" min="1" value="1" aria-label="رقم الصفحة"> من <span id="study-page-total">—</span></label><button class="btn ghost" id="study-mark" type="button">○ علّم كمراجعة</button><button class="btn ghost" id="study-next" type="button">التالي</button></div>',
- '<p class="study-tip">مرّر للأعلى أو للأسفل لقراءة الصفحات بالتتابع، أو اختر رقم الصفحة أو صورتها المصغّرة. لا يوجد عرض صفحتين جنباً إلى جنب.</p></main></div></div>'
+ '<p class="study-tip">اكتب بالقلم على الشاشة أو استخدم الماوس. مرّر بإصبعك للتنقل بين الصفحات.</p></main></div></div>'
  ].join('')}
  function filesShell(){return [
  '<section class="myfiles-head"><a class="btn ghost" href="#grades">العودة للمواد</a><h1 class="page-t">ملفاتي</h1><p class="mute">مكتبتك الدراسية الشخصية، محفوظة في حسابك.</p>',
@@ -90,14 +90,14 @@
    q('#study-title').textContent=current.title;q('#study-subtitle').textContent=current.subject||'ملف دراسي';status('جارٍ فتح الملف…');
    if(!window.pdfjsLib)throw new Error('PDF.js غير محمّل');
    window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-   status('جارٍ تنزيل الملف والتحقق منه…');
-   pdfBytes=await loadPdfBytes(current);
-   status('تم تنزيل الملف — جارٍ تجهيز الصفحات…');
-   pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(pdfBytes),isEvalSupported:false}).promise;pageCount=pdf.numPages;
-   q('#study-page-count').textContent=pageCount+' صفحة';q('#study-page-total').textContent=pageCount;
+   status('جارٍ الاتصال بالملف…');
+   pdfSourceUrl=await loadPdfSource(current);
+   status('جارٍ تحميل الصفحة الأولى…');
+   pdf=await window.pdfjsLib.getDocument({url:pdfSourceUrl,isEvalSupported:false,disableAutoFetch:true,disableStream:true,rangeChunkSize:65536}).promise;pageCount=pdf.numPages;
+   q('#study-page-count').textContent=pageCount+' صفحة';
    if(current.total_pages!==pageCount){current.total_pages=pageCount;await window.WNARAuth.client.from('study_files').update({total_pages:pageCount}).eq('id',id)}
    pageNo=Math.max(1,Math.min(pageCount,current.current_page||1));
-   buildPageStack();renderPageList();await renderOutline();bindNav();setupPageObservers();await renderPage(pageNo);status('تم تحميل الملف','ok');
+   buildPageStack();renderPageList();renderOutline().catch(error=>console.warn('PDF outline skipped:',error));bindNav();setupPageObservers();await renderPage(pageNo);status('تم تحميل الملف','ok');
   }catch(e){console.error(e);status('تعذّر فتح PDF','error');const isDrive=current&&current.source_type==='drive';pageStack.innerHTML='<div class="study-error"><b>تعذّر فتح ملف PDF.</b><p>'+(isDrive?'تأكد أن إعداد المشاركة في Google Drive هو «أي شخص لديه الرابط – مشاهد»، وأن تنزيل الملف مسموح. قد يمنع Google الوصول إذا كان الملف خاصاً أو تجاوز حد التنزيل.':'تأكد أن الملف سليم ومن نوع PDF، ثم حاول رفعه مرة أخرى.')+'</p>'+(isDrive?'<a class="btn" target="_blank" rel="noopener" href="https://drive.google.com/file/d/'+encodeURIComponent(current.source_id)+'/view">فتح الملف في Google Drive</a>':'')+' <a class="btn ghost" href="#my-files">العودة إلى ملفاتي</a></div>'}
  }
  function buildPageStack(){
@@ -158,7 +158,7 @@
  function setupPageObservers(){
   if(renderObserver)renderObserver.disconnect();if(activeObserver)activeObserver.disconnect();
   const reader=q('#study-reader');
-  renderObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){const n=+entry.target.dataset.page;ensurePageRendered(n).catch(e=>console.error('PDF page render failed',n,e));renderObserver.unobserve(entry.target)}}),{root:reader,rootMargin:'1200px 0px',threshold:0});
+  renderObserver=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){const n=+entry.target.dataset.page;ensurePageRendered(n).catch(e=>console.error('PDF page render failed',n,e));renderObserver.unobserve(entry.target)}}),{root:reader,rootMargin:'650px 0px',threshold:0});
   activeObserver=new IntersectionObserver(entries=>{
    const visible=entries.filter(x=>x.isIntersecting).sort((x,y)=>y.intersectionRatio-x.intersectionRatio);
    if(visible.length){const n=+visible[0].target.dataset.page;if(n!==pageNo)activatePage(n)}
@@ -179,7 +179,7 @@
  async function ensurePageRendered(n){
   const state=await loadPageState(n);if(state.rendered)return state;if(state.rendering)return state.rendering;
   state.rendering=(async()=>{
-   const p=await pdf.getPage(n),base=p.getViewport({scale:1}),reader=q('#study-reader'),availableWidth=Math.max(300,reader.clientWidth-58),fitWidth=Math.min(2.2,availableWidth/base.width),scale=Math.max(.35,Math.min(3,fitWidth*zoom)),vp=p.getViewport({scale}),dpr=Math.min(devicePixelRatio||1,2);
+   const p=await pdf.getPage(n),base=p.getViewport({scale:1}),reader=q('#study-reader'),availableWidth=Math.max(180,reader.clientWidth-32),fitWidth=availableWidth/base.width,fitPage=Math.min(fitWidth,Math.max(180,reader.clientHeight-42)/base.height),fitScale=fitMode==='page'?fitPage:fitWidth,scale=Math.max(.3,Math.min(2,fitScale*zoom)),vp=p.getViewport({scale}),dpr=Math.min(devicePixelRatio||1,1.5);
    state.section.style.setProperty('--page-ratio',base.width+'/'+base.height);
    state.pdfCanvas.width=Math.floor(vp.width*dpr);state.pdfCanvas.height=Math.floor(vp.height*dpr);state.pdfCanvas.style.width=vp.width+'px';state.pdfCanvas.style.height=vp.height+'px';
    state.inkCanvas.width=state.pdfCanvas.width;state.inkCanvas.height=state.pdfCanvas.height;state.inkCanvas.style.width=vp.width+'px';state.inkCanvas.style.height=vp.height+'px';
@@ -192,12 +192,11 @@
  }
  function updatePageControls(){
   const inp=q('#study-page-input');if(inp){inp.value=pageNo;inp.max=pageCount}
-  q('#study-prev').disabled=pageNo<=1;q('#study-next').disabled=pageNo>=pageCount;
-  q('#study-mark').textContent=(current.completed_pages||[]).includes(pageNo)?'✓ تمت مراجعتها':'○ علّم كمراجعة';
+  const indicator=q('#study-page-count');if(indicator)indicator.textContent=pageCount+' صفحة';
  }
  async function renderPage(n){
   if(!pdf)return;const target=Math.max(1,Math.min(n,pageCount));
-  await ensurePageRendered(target);activatePage(target);
+  await flushPendingSaves();await ensurePageRendered(target);activatePage(target);
   const section=pageViews.get(target).section;
   section.scrollIntoView({behavior:'smooth',block:'start'});
   scheduleProgress();
@@ -225,41 +224,46 @@
  function syncActivePage(){const state=pageViews.get(pageNo);if(state){state.strokes=strokes;state.history=history;state.redo=redo}}
  function eventPoint(e,canvas){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)),pressure:e.pointerType==='pen'&&e.pressure?e.pressure:.5}}
  function bindCanvas(canvas){
-  canvas.style.touchAction='none';
+  canvas.style.touchAction='pan-y';
   canvas.addEventListener('pointerdown',e=>{
    if(!current||!window.WNARAuth.user||e.pointerType==='touch')return;
    const n=+canvas.dataset.page;activatePage(n);if(!pageViews.get(n)?.loaded)return;
    canvas.setPointerCapture(e.pointerId);const pt=eventPoint(e,canvas);
-   if(tool==='text'||tool==='sticky'){const val=prompt(tool==='sticky'?'اكتب محتوى الملاحظة اللاصقة:':'اكتب النص:');if(val&&val.trim()){snapshot();strokes.push(tool==='sticky'?{type:'note',x:pt.x,y:pt.y,text:val.trim(),w:.28,h:.15}:{type:'text',x:pt.x,y:pt.y,text:val.trim(),color:color,fontSize:20});syncActivePage();draw();scheduleSave()}return}
    if(tool==='eraser'){let best=-1,dist=.025;strokes.forEach((s,i)=>(s.points||[]).forEach(p=>{const d=Math.hypot(p.x-pt.x,p.y-pt.y);if(d<dist){dist=d;best=i}}));if(best>=0){snapshot();strokes.splice(best,1);syncActivePage();draw();scheduleSave()}return}
-   if(tool==='select'){let best=-1,dist=.04;strokes.forEach((s,i)=>(s.points||[]).forEach(p=>{const d=Math.hypot(p.x-pt.x,p.y-pt.y);if(d<dist){dist=d;best=i}}));selectedIndex=best;draw();return}
-   snapshot();active={type:tool==='highlighter'?'highlighter':tool==='rectangle'?'rectangle':tool==='line'?'line':'pen',color:color,width:tool==='highlighter'?Math.max(width*3,8):width,points:[pt]};strokes.push(active);syncActivePage();draw();
+   snapshot();active={type:tool==='highlighter'?'highlighter':'pen',color:color,width:tool==='highlighter'?Math.max(width*3,8):width,points:[pt]};strokes.push(active);syncActivePage();draw();
   });
   canvas.addEventListener('pointermove',e=>{if(!active||!canvas.hasPointerCapture(e.pointerId))return;active.points.push(eventPoint(e,canvas));syncActivePage();draw()});
   const end=e=>{if(active){active=null;syncActivePage();scheduleSave()}if(e&&canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)};
   canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('lostpointercapture',()=>{if(active){active=null;syncActivePage();scheduleSave()}});
  }
- async function savePage(page,data){
-  if(!current||!window.WNARAuth.user)return;const key=keyFor(current.id,page);await localPut(key,data);
-  if(!navigator.onLine){if(page===pageNo)status('محفوظ محلياً — بانتظار الإنترنت','pending');return}
-  if(page===pageNo)status('جارٍ الحفظ السحابي…');
-  const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',current.id).eq('page_number',page).maybeSingle();
-  const r=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:current.id,page_number:page,data:data,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});
-  if(r.error){if(page===pageNo)status('محفوظ محلياً — تعذرت المزامنة','pending');console.error(r.error);return}
-  await localDel(key);if(page===pageNo)status('تم الحفظ والمزامنة','ok');
+ async function savePage(page,data,fileId=current&&current.id){
+  if(!fileId||!window.WNARAuth.user)return;const key=keyFor(fileId,page);await localPut(key,data);
+  if(!navigator.onLine){if(current&&current.id===fileId&&page===pageNo)status('محفوظ محلياً — بانتظار الإنترنت','pending');return}
+  if(current&&current.id===fileId&&page===pageNo)status('جارٍ الحفظ السحابي…');
+  const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',fileId).eq('page_number',page).maybeSingle();
+  const r=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:fileId,page_number:page,data:data,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});
+  if(r.error){if(current&&current.id===fileId&&page===pageNo)status('محفوظ محلياً — تعذرت المزامنة','pending');console.error(r.error);return}
+  await localDel(key);const saveKey=fileId+':'+page,latest=pendingSaveData.get(saveKey);if(latest&&JSON.stringify(latest.data)===JSON.stringify(data))pendingSaveData.delete(saveKey);if(current&&current.id===fileId&&page===pageNo)status('تم الحفظ تلقائياً','ok');
  }
  function scheduleSave(){
-  if(!current)return;syncActivePage();const page=pageNo,data=JSON.parse(JSON.stringify(strokes));
-  if(saveTimers.has(page))clearTimeout(saveTimers.get(page));
-  saveTimers.set(page,setTimeout(()=>{saveTimers.delete(page);savePage(page,data)},650));
-  status('تغييرات غير محفوظة','pending');
+  if(!current)return;syncActivePage();const page=pageNo,fileId=current.id,data=JSON.parse(JSON.stringify(strokes)),saveKey=fileId+':'+page;
+  pendingSaveData.set(saveKey,{fileId,page,data});localPut(keyFor(fileId,page),data);
+  if(saveTimers.has(saveKey))clearTimeout(saveTimers.get(saveKey));
+  saveTimers.set(saveKey,setTimeout(()=>{saveTimers.delete(saveKey);savePage(page,data,fileId)},5000));
+  status('تم حفظ التغييرات محلياً — ستتم المزامنة تلقائياً','pending');
+ }
+ async function flushPendingSaves(){
+  if(!window.WNARAuth.user)return;
+  const jobs=[];
+  for(const [saveKey,entry] of pendingSaveData){if(saveTimers.has(saveKey))clearTimeout(saveTimers.get(saveKey));saveTimers.delete(saveKey);jobs.push(savePage(entry.page,entry.data,entry.fileId))}
+  await Promise.allSettled(jobs);
  }
  function scheduleProgress(){
   if(progressTimer)clearTimeout(progressTimer);const page=pageNo;
   progressTimer=setTimeout(async()=>{const r=await window.WNARAuth.client.from('study_files').update({current_page:page,last_opened_at:new Date().toISOString()}).eq('id',current.id);if(r.error)status('تعذّر حفظ التقدم','error')},450);
  }
  function bindToolbar(){
-  q('.study-toolbar').querySelectorAll('[data-tool]').forEach(btn=>btn.onclick=()=>{tool=btn.dataset.tool;q('.study-toolbar').querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===btn));q('#study-reader').classList.toggle('ink-mode',tool!=='select'&&tool!=='eraser'&&tool!=='text'&&tool!=='sticky')});
+  q('.study-toolbar').querySelectorAll('[data-tool]').forEach(btn=>btn.onclick=()=>{tool=btn.dataset.tool;q('.study-toolbar').querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===btn));q('#study-reader').classList.toggle('ink-mode',tool!=='eraser')});
   q('#study-color').oninput=e=>color=e.target.value;q('#study-width').oninput=e=>width=+e.target.value;
   q('#study-undo').onclick=()=>{if(!history.length)return;redo.push(JSON.stringify(strokes));strokes=JSON.parse(history.pop());syncActivePage();selectedIndex=-1;draw();scheduleSave()};
   q('#study-redo').onclick=()=>{if(!redo.length)return;history.push(JSON.stringify(strokes));strokes=JSON.parse(redo.pop());syncActivePage();selectedIndex=-1;draw();scheduleSave()};
@@ -277,9 +281,6 @@
  function setZoom(value){zoom=Math.max(.5,Math.min(2.5,Math.round(value*10)/10));updateViewControls();rerenderLoadedPages()}
  async function toggleFullscreen(){const el=q('#study-workspace');if(!el)return;try{if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen)await el.requestFullscreen();else el.classList.toggle('native-fullscreen')}catch(e){el.classList.toggle('native-fullscreen')}}
  function bindNav(){
-  q('#study-prev').onclick=()=>renderPage(pageNo-1);q('#study-next').onclick=()=>renderPage(pageNo+1);
-  q('#study-page-input').onchange=e=>renderPage(Math.max(1,Math.min(pageCount,Number(e.target.value)||1)));
-  q('#study-mark').onclick=async()=>{const page=pageNo,set=new Set(current.completed_pages||[]);set.has(page)?set.delete(page):set.add(page);current.completed_pages=Array.from(set).sort((a,b)=>a-b);current.review_status=set.size>=pageCount?'completed':'in_progress';const r=await window.WNARAuth.client.from('study_files').update({completed_pages:current.completed_pages,review_status:current.review_status}).eq('id',current.id);if(r.error){toast('تعذّر حفظ تقدم المراجعة');return}updatePageControls();status('تم حفظ التقدم','ok')};
   if(keyHandler)window.removeEventListener('keydown',keyHandler);
   keyHandler=e=>{if(!q('#study-workspace'))return;const tag=(e.target&&e.target.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||e.target.isContentEditable)return;
    if(e.ctrlKey&&e.key.toLowerCase()==='z'){e.preventDefault();q('#study-undo').click();return}
@@ -294,8 +295,7 @@
   window.addEventListener('resize',()=>{if(pdf&&q('#study-workspace'))rerenderLoadedPages().catch(console.error)},{passive:true});
  }
  async function exportPDF(){
-  if(!pdfBytes){toast('التصدير غير متاح لهذا المصدر؛ ارفع نسخة PDF إلى ملفاتي.');return}
-  try{status('جارٍ تجهيز PDF…');const doc=await window.PDFLib.PDFDocument.load(pdfBytes),pages=doc.getPages();
+  try{status('جارٍ تجهيز PDF…');const sourceBytes=await loadPdfBytesForExport();const doc=await window.PDFLib.PDFDocument.load(sourceBytes),pages=doc.getPages();
    for(let i=0;i<pages.length;i++){const data=await getAnnotations(i+1),pg=pages[i],sz=pg.getSize();data.forEach(s=>{if(s.type==='text'){pg.drawText(s.text,{x:s.x*sz.width,y:sz.height-s.y*sz.height,size:s.fontSize||12,color:window.PDFLib.rgb(.08,.25,.22)});return}const pts=s.points||[];for(let j=1;j<pts.length;j++){const a=pts[j-1],b=pts[j];pg.drawLine({start:{x:a.x*sz.width,y:sz.height-a.y*sz.height},end:{x:b.x*sz.width,y:sz.height-b.y*sz.height},thickness:s.width||2,color:window.PDFLib.rgb(.08,.3,.27),opacity:s.type==='highlighter'?.25:1})}})}
    const bytes=await doc.save(),url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),a=document.createElement('a');a.href=url;a.download=(current.title||'WNAR')+'-annotated.pdf';a.click();URL.revokeObjectURL(url);status('تم تصدير PDF','ok')
   }catch(e){console.error(e);status('فشل التصدير','error')}
@@ -349,6 +349,9 @@
   await load()
  }
  window.WNARStudy={openFromButton:openFromButton,mountStudy:mountStudy,mountMyFiles:mountMyFiles};
- window.addEventListener('online',async()=>{if(!window.WNARAuth.user)return;const all=await pendingAll();for(const item of all){if(!item.key.startsWith('ann:'))continue;const parts=item.key.split(':');const fileId=parts[1],page=Number(parts[2]);if(!fileId||!Number.isInteger(page))continue;const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',fileId).eq('page_number',page).maybeSingle();const result=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:fileId,page_number:page,data:item.value,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});if(!result.error)await localDel(item.key)}if(current){const pending=await localGet(keyFor(current.id,pageNo));if(Array.isArray(pending)&&pageViews.has(pageNo)){const state=pageViews.get(pageNo);state.strokes=pending;if(pageNo===pageNo){strokes=pending;draw()}status('تمت مزامنة الملاحظات','ok')}}});
+ window.addEventListener('hashchange',()=>{if(q('#study-workspace'))flushPendingSaves()});
+ window.addEventListener('pagehide',()=>{if(q('#study-workspace'))flushPendingSaves()});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&q('#study-workspace'))flushPendingSaves()});
+ window.addEventListener('online',async()=>{if(!window.WNARAuth.user)return;const all=await pendingAll();for(const item of all){if(!item.key.startsWith('ann:'))continue;const parts=item.key.split(':');const fileId=parts[1],page=Number(parts[2]);if(!fileId||!Number.isInteger(page))continue;const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',fileId).eq('page_number',page).maybeSingle();const result=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:fileId,page_number:page,data:item.value,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});if(!result.error){await localDel(item.key);pendingSaveData.delete(fileId+':'+page)}}if(current){const pending=await localGet(keyFor(current.id,pageNo));if(Array.isArray(pending)&&pageViews.has(pageNo)){const state=pageViews.get(pageNo);state.strokes=pending;if(pageNo===pageNo){strokes=pending;draw()}status('تمت مزامنة الملاحظات','ok')}}});
  openDB().catch(console.warn)
 })();
