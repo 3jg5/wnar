@@ -235,26 +235,26 @@
   const end=e=>{if(active){active=null;syncActivePage();scheduleSave()}if(e&&canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId)};
   canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('lostpointercapture',()=>{if(active){active=null;syncActivePage();scheduleSave()}});
  }
- async function savePage(page,data){
-  if(!current||!window.WNARAuth.user)return;const key=keyFor(current.id,page);await localPut(key,data);
-  if(!navigator.onLine){if(page===pageNo)status('محفوظ محلياً — بانتظار الإنترنت','pending');return}
-  if(page===pageNo)status('جارٍ الحفظ السحابي…');
-  const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',current.id).eq('page_number',page).maybeSingle();
-  const r=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:current.id,page_number:page,data:data,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});
-  if(r.error){if(page===pageNo)status('محفوظ محلياً — تعذرت المزامنة','pending');console.error(r.error);return}
-  await localDel(key);const latest=pendingSaveData.get(page);if(latest&&JSON.stringify(latest)===JSON.stringify(data))pendingSaveData.delete(page);if(page===pageNo)status('تم الحفظ تلقائياً','ok');
+ async function savePage(page,data,fileId=current&&current.id){
+  if(!fileId||!window.WNARAuth.user)return;const key=keyFor(fileId,page);await localPut(key,data);
+  if(!navigator.onLine){if(current&&current.id===fileId&&page===pageNo)status('محفوظ محلياً — بانتظار الإنترنت','pending');return}
+  if(current&&current.id===fileId&&page===pageNo)status('جارٍ الحفظ السحابي…');
+  const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',fileId).eq('page_number',page).maybeSingle();
+  const r=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:fileId,page_number:page,data:data,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});
+  if(r.error){if(current&&current.id===fileId&&page===pageNo)status('محفوظ محلياً — تعذرت المزامنة','pending');console.error(r.error);return}
+  await localDel(key);const saveKey=fileId+':'+page,latest=pendingSaveData.get(saveKey);if(latest&&JSON.stringify(latest.data)===JSON.stringify(data))pendingSaveData.delete(saveKey);if(current&&current.id===fileId&&page===pageNo)status('تم الحفظ تلقائياً','ok');
  }
  function scheduleSave(){
-  if(!current)return;syncActivePage();const page=pageNo,data=JSON.parse(JSON.stringify(strokes));
-  pendingSaveData.set(page,data);localPut(keyFor(current.id,page),data);
-  if(saveTimers.has(page))clearTimeout(saveTimers.get(page));
-  saveTimers.set(page,setTimeout(()=>{saveTimers.delete(page);savePage(page,data)},5000));
+  if(!current)return;syncActivePage();const page=pageNo,fileId=current.id,data=JSON.parse(JSON.stringify(strokes)),saveKey=fileId+':'+page;
+  pendingSaveData.set(saveKey,{fileId,page,data});localPut(keyFor(fileId,page),data);
+  if(saveTimers.has(saveKey))clearTimeout(saveTimers.get(saveKey));
+  saveTimers.set(saveKey,setTimeout(()=>{saveTimers.delete(saveKey);savePage(page,data,fileId)},5000));
   status('تم حفظ التغييرات محلياً — ستتم المزامنة تلقائياً','pending');
  }
  async function flushPendingSaves(){
-  if(!current||!window.WNARAuth.user)return;
+  if(!window.WNARAuth.user)return;
   const jobs=[];
-  for(const [page,data] of pendingSaveData){if(saveTimers.has(page))clearTimeout(saveTimers.get(page));saveTimers.delete(page);jobs.push(savePage(page,data))}
+  for(const [saveKey,entry] of pendingSaveData){if(saveTimers.has(saveKey))clearTimeout(saveTimers.get(saveKey));saveTimers.delete(saveKey);jobs.push(savePage(entry.page,entry.data,entry.fileId))}
   await Promise.allSettled(jobs);
  }
  function scheduleProgress(){
@@ -352,6 +352,6 @@
  window.addEventListener('hashchange',()=>{if(q('#study-workspace'))flushPendingSaves()});
  window.addEventListener('pagehide',()=>{if(q('#study-workspace'))flushPendingSaves()});
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&q('#study-workspace'))flushPendingSaves()});
- window.addEventListener('online',async()=>{if(!window.WNARAuth.user)return;const all=await pendingAll();for(const item of all){if(!item.key.startsWith('ann:'))continue;const parts=item.key.split(':');const fileId=parts[1],page=Number(parts[2]);if(!fileId||!Number.isInteger(page))continue;const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',fileId).eq('page_number',page).maybeSingle();const result=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:fileId,page_number:page,data:item.value,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});if(!result.error){await localDel(item.key);pendingSaveData.delete(page)}}if(current){const pending=await localGet(keyFor(current.id,pageNo));if(Array.isArray(pending)&&pageViews.has(pageNo)){const state=pageViews.get(pageNo);state.strokes=pending;if(pageNo===pageNo){strokes=pending;draw()}status('تمت مزامنة الملاحظات','ok')}}});
+ window.addEventListener('online',async()=>{if(!window.WNARAuth.user)return;const all=await pendingAll();for(const item of all){if(!item.key.startsWith('ann:'))continue;const parts=item.key.split(':');const fileId=parts[1],page=Number(parts[2]);if(!fileId||!Number.isInteger(page))continue;const old=await window.WNARAuth.client.from('study_annotations').select('revision').eq('study_file_id',fileId).eq('page_number',page).maybeSingle();const result=await window.WNARAuth.client.from('study_annotations').upsert({user_id:window.WNARAuth.user.id,study_file_id:fileId,page_number:page,data:item.value,revision:(old.data&&old.data.revision||0)+1},{onConflict:'user_id,study_file_id,page_number'});if(!result.error){await localDel(item.key);pendingSaveData.delete(fileId+':'+page)}}if(current){const pending=await localGet(keyFor(current.id,pageNo));if(Array.isArray(pending)&&pageViews.has(pageNo)){const state=pageViews.get(pageNo);state.strokes=pending;if(pageNo===pageNo){strokes=pending;draw()}status('تمت مزامنة الملاحظات','ok')}}});
  openDB().catch(console.warn)
 })();
