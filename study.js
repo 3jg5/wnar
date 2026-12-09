@@ -216,9 +216,10 @@
    if(s.type==='text'){inkCtx.fillStyle=s.color||color;inkCtx.font=(s.fontSize||20)+'px Tajawal,sans-serif';inkCtx.fillText(s.text||'',s.x*w,s.y*h);inkCtx.restore();return}
    if(s.type==='note'){const x=s.x*w,y=s.y*h,nw=(s.w||.28)*w,nh=(s.h||.15)*h;inkCtx.fillStyle='#fff2b8';inkCtx.strokeStyle='#d4ad45';inkCtx.lineWidth=1.5;inkCtx.fillRect(x,y,nw,nh);inkCtx.strokeRect(x,y,nw,nh);inkCtx.fillStyle='#4a3b16';inkCtx.font='16px Tajawal,sans-serif';String(s.text||'').split('\n').slice(0,5).forEach((line,j)=>inkCtx.fillText(line,x+9,y+22+j*19,nw-18));inkCtx.restore();return}
    const pts=s.points||[];if(!pts.length){inkCtx.restore();return}
-   inkCtx.strokeStyle=s.color||color;inkCtx.fillStyle=s.color||color;inkCtx.lineWidth=s.width||width;inkCtx.lineCap='round';inkCtx.lineJoin='round';inkCtx.globalAlpha=s.type==='highlighter'?(s.opacity||highlightOpacity):1;if(s.type==='highlighter')inkCtx.globalCompositeOperation='multiply';inkCtx.setLineDash(s.lineStyle==='dotted'?[1,Math.max(4,(s.width||width)*2.5)]:s.lineStyle==='dashed'?[Math.max(7,(s.width||width)*3),Math.max(4,s.width||width)]:[]);
+   inkCtx.strokeStyle=s.color||color;inkCtx.fillStyle=s.color||color;inkCtx.lineWidth=s.width||width;inkCtx.lineCap='round';inkCtx.lineJoin='round';inkCtx.globalAlpha=s.type==='highlighter'?(s.opacity||highlightOpacity):1;inkCtx.setLineDash(s.lineStyle==='dotted'?[1,Math.max(4,(s.width||width)*2.5)]:s.lineStyle==='dashed'?[Math.max(7,(s.width||width)*3),Math.max(4,s.width||width)]:[]);
    if(s.type==='rectangle'&&pts.length>1){const p=pts[0],z=pts[pts.length-1];inkCtx.strokeRect(p.x*w,p.y*h,(z.x-p.x)*w,(z.y-p.y)*h)}
    else if(s.type==='line'&&pts.length>1){inkCtx.beginPath();inkCtx.moveTo(pts[0].x*w,pts[0].y*h);inkCtx.lineTo(pts[pts.length-1].x*w,pts[pts.length-1].y*h);inkCtx.stroke()}
+   else if(s.lineStyle==='dotted'||s.lineStyle==='dashed'){inkCtx.beginPath();inkCtx.moveTo(pts[0].x*w,pts[0].y*h);for(let j=1;j<pts.length;j++)inkCtx.lineTo(pts[j].x*w,pts[j].y*h);inkCtx.stroke();if(pts.length===1){inkCtx.beginPath();inkCtx.arc(pts[0].x*w,pts[0].y*h,(s.width||width)/2,0,Math.PI*2);inkCtx.fill()}}
    else{for(let j=1;j<pts.length;j++){const p=pts[j-1],z=pts[j];inkCtx.lineWidth=(s.width||width)*(.45+Math.max(.1,Math.min(1,z.pressure||.5))*.85);inkCtx.beginPath();inkCtx.moveTo(p.x*w,p.y*h);inkCtx.lineTo(z.x*w,z.y*h);inkCtx.stroke()}if(pts.length===1){inkCtx.beginPath();inkCtx.arc(pts[0].x*w,pts[0].y*h,(s.width||width)/2,0,Math.PI*2);inkCtx.fill()}}
    if(i===selectedIndex){const p=pts[0];inkCtx.setLineDash([5,4]);inkCtx.globalAlpha=1;inkCtx.strokeStyle='#e0a52f';inkCtx.strokeRect(p.x*w-7,p.y*h-7,14,14)}inkCtx.restore();
   });
@@ -231,9 +232,13 @@
  function eraseAt(point){
   const radius=eraserSize;
   if(eraserMode==='stroke'){
-   const index=strokes.findIndex(s=>{const pts=s.points||[];if(pts.length===1)return distance(point,pts[0])<radius;for(let i=1;i<pts.length;i++)if(pointSegmentDistance(point,pts[i-1],pts[i])<radius)return true;return false});
-   if(index>=0)strokes.splice(index,1);
-   return index>=0;
+   const hit=strokes.findIndex(s=>{const pts=s.points||[];if(pts.length===1)return distance(point,pts[0])<radius*1.8;for(let i=1;i<pts.length;i++)if(pointSegmentDistance(point,pts[i-1],pts[i])<radius*1.8)return true;return false});
+   if(hit<0)return false;
+   const bounds=s=>{const pts=s.points||[];return{x1:Math.min(...pts.map(p=>p.x)),y1:Math.min(...pts.map(p=>p.y)),x2:Math.max(...pts.map(p=>p.x)),y2:Math.max(...pts.map(p=>p.y))}};
+   const boxes=strokes.map(bounds),cluster=new Set([hit]);let expanded=true;
+   while(expanded){expanded=false;for(let i=0;i<boxes.length;i++){if(cluster.has(i)||!boxes[i])continue;for(const j of cluster){const a=boxes[i],b=boxes[j],dx=Math.max(0,a.x1-b.x2,b.x1-a.x2),dy=Math.max(0,a.y1-b.y2,b.y1-a.y2);if(Math.hypot(dx,dy)<.035){cluster.add(i);expanded=true;break}}}}
+   Array.from(cluster).sort((a,b)=>b-a).forEach(i=>strokes.splice(i,1));
+   return true;
   }
   let changed=false,next=[];
   strokes.forEach(stroke=>{
