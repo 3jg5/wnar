@@ -1,7 +1,7 @@
 /* WNAR Study Workspace */
 (function(){
  const BUCKET='wnar-student-files',DB_NAME='wnar-study-v1',STORE='pending';
- let current=null,pdf=null,pdfBytes=null,pdfSourceUrl=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',highlightColor='#facc15',width=2.5,lineStyle='solid',highlightOpacity=.28,eraserMode='stroke',eraserSize=.018,touchPoints=new Map(),touchGesture=null,drawFrame=0,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pendingSaveData=new Map(),pageStack=null;
+ let current=null,pdf=null,pdfBytes=null,pdfSourceUrl=null,pageNo=1,pageCount=0,tool='pen',color='#174f49',highlightColor='#facc15',width=2.5,lineStyle='solid',highlightOpacity=.28,eraserMode='stroke',eraserSize=.018,touchPoints=new Map(),touchGesture=null,zoomRenderTimer=null,drawFrame=0,strokes=[],history=[],redo=[],active=null,saveTimer=null,progressTimer=null,idb=null,pageCanvas=null,inkCanvas=null,pageCtx=null,inkCtx=null,selectedIndex=-1,zoom=1,fitMode='width',nightMode=false,thumbObserver=null,keyHandler=null,pageViews=new Map(),renderObserver=null,activeObserver=null,saveTimers=new Map(),pendingSaveData=new Map(),pageStack=null;
  const q=(s,r=document)=>r.querySelector(s);
  const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const logged=()=>{if(window.WNARAuth.user)return true;toast('سجّل الدخول أولاً لحفظ ملفاتك وملاحظاتك');window.WNARAuth.login();return false};
@@ -305,7 +305,7 @@
     if(active){const changed=active.type==='erase'?active.changed:true;active=null;syncActivePage();if(changed)scheduleSave()}
     const pts=Array.from(touchPoints.values()).slice(0,2),center=centerOf(pts),rect=stack.getBoundingClientRect();
     const local={x:center.x-rect.left,y:center.y-rect.top};
-    touchGesture={distance:Math.max(1,distance(pts[0],pts[1])),zoom,center,local,scale:zoom};
+    touchGesture={distance:Math.max(1,distance(pts[0],pts[1])),zoom,center,local,scale:zoom,scrollTop:reader.scrollTop,scrollLeft:reader.scrollLeft};
     e.preventDefault();
    }else if(touchPoints.size>2)e.preventDefault();
   };
@@ -316,7 +316,7 @@
     e.preventDefault();
     const pts=Array.from(touchPoints.values()).slice(0,2),center=centerOf(pts);
     const ratio=distance(pts[0],pts[1])/touchGesture.distance,next=Math.max(.5,Math.min(2.5,touchGesture.zoom*ratio));
-    touchGesture.scale=next;
+    touchGesture.scale=next;reader.scrollTop=touchGesture.scrollTop+(touchGesture.center.y-center.y);reader.scrollLeft=touchGesture.scrollLeft+(touchGesture.center.x-center.x);
     const rect=stack.getBoundingClientRect(),originX=touchGesture.local.x,originY=touchGesture.local.y;
     stack.style.transformOrigin=originX+'px '+originY+'px';
     stack.style.transform='scale('+(next/touchGesture.zoom)+')';
@@ -328,7 +328,7 @@
    touchPoints.delete(e.pointerId);
    if(touchGesture&&touchPoints.size<2){
     const gesture=touchGesture;touchGesture=null;stack.style.transform='';stack.style.transformOrigin='';
-    setZoom(gesture.scale,gesture.center);
+    setZoom(gesture.scale,gesture.center,true);
    }
   };
   reader.addEventListener('pointerdown',begin,true);reader.addEventListener('pointermove',move,true);reader.addEventListener('pointerup',finish,true);reader.addEventListener('pointercancel',finish,true);
@@ -336,7 +336,7 @@
    if(!e.ctrlKey)return;
    e.preventDefault();
    const factor=Math.exp(-e.deltaY*.002),next=Math.max(.5,Math.min(2.5,zoom*factor));
-   setZoom(next,{x:e.clientX,y:e.clientY});
+   setZoom(next,{x:e.clientX,y:e.clientY},false);
   },{passive:false});
  }
  async function savePage(page,data,fileId=current&&current.id){
@@ -391,7 +391,7 @@
   updateViewControls();
  }
  function updateViewControls(){const label=q('#study-zoom-label');if(label)label.textContent=Math.round(zoom*100)+'%'}
- function setZoom(value,anchor){const next=Math.max(.5,Math.min(2.5,Math.round(value*20)/20));if(Math.abs(next-zoom)<.005)return;zoom=next;updateViewControls();rerenderLoadedPages(anchor)}
+ function setZoom(value,anchor,immediate){const next=Math.max(.5,Math.min(2.5,Math.round(value*20)/20));if(Math.abs(next-zoom)<.005)return;zoom=next;updateViewControls();if(zoomRenderTimer)clearTimeout(zoomRenderTimer);if(immediate)rerenderLoadedPages(anchor);else zoomRenderTimer=setTimeout(()=>{zoomRenderTimer=null;rerenderLoadedPages(anchor)},90)}
  async function toggleFullscreen(){const el=q('#study-workspace');if(!el)return;try{if(document.fullscreenElement)await document.exitFullscreen();else if(el.requestFullscreen)await el.requestFullscreen();else el.classList.toggle('native-fullscreen')}catch(e){el.classList.toggle('native-fullscreen')}}
  function bindNav(){
   if(keyHandler)window.removeEventListener('keydown',keyHandler);
