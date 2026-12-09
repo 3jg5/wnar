@@ -234,7 +234,7 @@
   if(eraserMode==='stroke'){
    const hit=strokes.findIndex(s=>{const pts=s.points||[];if(pts.length===1)return distance(point,pts[0])<radius*1.8;for(let i=1;i<pts.length;i++)if(pointSegmentDistance(point,pts[i-1],pts[i])<radius*1.8)return true;return false});
    if(hit<0)return false;
-   const bounds=s=>{const pts=s.points||[];return{x1:Math.min(...pts.map(p=>p.x)),y1:Math.min(...pts.map(p=>p.y)),x2:Math.max(...pts.map(p=>p.x)),y2:Math.max(...pts.map(p=>p.y))}};
+   const bounds=s=>{const pts=s.points||[];if(!pts.length)return null;let x1=1,y1=1,x2=0,y2=0;for(const p of pts){x1=Math.min(x1,p.x);y1=Math.min(y1,p.y);x2=Math.max(x2,p.x);y2=Math.max(y2,p.y)}return{x1,y1,x2,y2}};
    const boxes=strokes.map(bounds),cluster=new Set([hit]);let expanded=true;
    while(expanded){expanded=false;for(let i=0;i<boxes.length;i++){if(cluster.has(i)||!boxes[i])continue;for(const j of cluster){const a=boxes[i],b=boxes[j],dx=Math.max(0,a.x1-b.x2,b.x1-a.x2),dy=Math.max(0,a.y1-b.y2,b.y1-a.y2);if(Math.hypot(dx,dy)<.035){cluster.add(i);expanded=true;break}}}}
    Array.from(cluster).sort((a,b)=>b-a).forEach(i=>strokes.splice(i,1));
